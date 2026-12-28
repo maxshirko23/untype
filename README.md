@@ -13,12 +13,12 @@ Hold a key, speak, release — text is pasted right where your cursor is. Zero c
 - **Swiss Editorial Caret UI:** Automatic Light & Dark themes, automatic UI language (`EN`, `RU`, `UK`), customizable shortcut (defaults to `Right Option`), analog VU-meter, 30-item local history, custom dictionary.
 - **Signed Update Checks:** Periodic Ed25519-verified update checks with SHA-256 DMG verification.
 
-## First Launch (Unsigned Build)
+## Installation
 
-Untype is distributed free and open-source without an Apple Developer ID signature. On first launch:
+Untype is signed with an Apple Developer ID and notarized by Apple:
 
-1. Drag **Untype.app** to **Applications** and open it.
-2. If macOS blocks the launch, open **System Settings → Privacy & Security**, scroll down, and click **Open Anyway**.
+1. Download and open [`Untype-3.0.0-arm64.dmg`](https://dev.maxshirko.me/un-type/Untype-3.0.0-arm64.dmg).
+2. Drag **Untype.app** into **Applications** and launch it.
 3. Grant **Microphone** and **Accessibility** permissions in the setup window.
 
 ## Building from Source
