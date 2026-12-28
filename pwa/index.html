@@ -1,0 +1,1346 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Untype" />
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
+  <title>Untype</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+  <link rel="icon" href="./icon.svg" />
+  <style>
+    :root {
+      --bg: #ffffff;
+      --surface: #f2f2f3;
+      --surface-soft: #f7f7f8;
+      --border: #e9e9eb;
+      --text: #18181a;
+      --secondary: #666669;
+      --muted: #8c8c90;
+      --red: #ff392c;
+      --highlight: #efeff0;
+      --sheet-backdrop: rgba(9, 10, 16, 0.22);
+      --sheet-bg: #ffffff;
+      --dot-color: #d4d4d8;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #000000;
+        --surface: #1c1c1e;
+        --surface-soft: #141416;
+        --border: #2c2c2e;
+        --text: #f5f5f7;
+        --secondary: #98989d;
+        --muted: #6e6e73;
+        --highlight: rgba(255, 255, 255, 0.11);
+        --sheet-backdrop: rgba(0, 0, 0, 0.62);
+        --sheet-bg: #161618;
+        --dot-color: #323236;
+      }
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0;
+      width: 100%; height: 100%;
+      background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "SF Pro Text", sans-serif;
+      overscroll-behavior: none;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .app {
+      display: flex; flex-direction: column;
+      height: 100dvh;
+      max-width: 480px; margin: 0 auto;
+      padding: calc(env(safe-area-inset-top) + 6px) 22px calc(max(22px, env(safe-area-inset-bottom) + 12px));
+    }
+
+    /* Header */
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between;
+      height: 54px; flex-shrink: 0;
+    }
+    .wordmark {
+      display: inline-flex; align-items: center; gap: 1.5px;
+      font-size: 22px; font-weight: 560; letter-spacing: -0.055em;
+      color: var(--text); user-select: none;
+    }
+    .wordmark-dash {
+      display: inline-block; width: 13px; height: 1.8px;
+      background: var(--red); margin: 2px 1px 0;
+    }
+    .topbar-right {
+      display: inline-flex; align-items: center; gap: 10px;
+    }
+    .install-mini-btn {
+      display: none; align-items: center; gap: 4px;
+      height: 30px; padding: 0 11px; border-radius: 15px;
+      background: var(--surface); border: none; color: var(--text);
+      font-size: 13px; font-weight: 500; cursor: pointer;
+    }
+    .history-btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: none; border: none; color: var(--text);
+      font-size: 15px; font-weight: 460; letter-spacing: -0.02em;
+      padding: 8px 4px; cursor: pointer; transition: opacity 0.2s;
+    }
+    .history-btn.dimmed { opacity: 0.25; pointer-events: none; }
+
+    /* Main Stage */
+    .stage {
+      flex: 1; min-height: 0;
+      display: flex; flex-direction: column;
+      padding: 20px 0 18px;
+    }
+
+    /* Idle view */
+    .view { display: none; flex-direction: column; flex: 1; min-height: 0; }
+    .view.active { display: flex; }
+
+    .hero-title {
+      font-size: clamp(38px, 11vw, 48px);
+      font-weight: 450; line-height: 1.05; letter-spacing: -0.04em;
+      margin: 22px 0 14px;
+    }
+    .caret-bar {
+      display: inline-block; width: 2.5px; height: 0.92em;
+      background: var(--red); vertical-align: -0.1em; margin-left: 3px;
+      animation: blink 1.25s infinite;
+    }
+    @keyframes blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0.15; } }
+    .hero-sub {
+      font-size: 16.5px; line-height: 1.38; letter-spacing: -0.02em;
+      color: var(--secondary); margin: 0;
+    }
+    .model-progress {
+      margin-top: 14px; font-size: 13.5px; color: var(--muted);
+      min-height: 20px; font-variant-numeric: tabular-nums;
+    }
+    .model-progress.err { color: var(--red); }
+
+    #idleDial { width: min(100%, 330px); height: min(24dvh, 180px); }
+
+    /* Recording view */
+    .rec-badge {
+      display: inline-flex; align-items: center; gap: 7px;
+      font-size: 15.5px; font-weight: 490; color: var(--text);
+      margin-top: 10px;
+    }
+    .rec-dot {
+      width: 9px; height: 9px; border-radius: 50%; background: var(--red);
+      animation: pulseDot 1.2s infinite ease-in-out;
+    }
+    @keyframes pulseDot { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+
+    .timer-display {
+      margin-top: 8px;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.04em;
+      display: flex; align-items: baseline;
+    }
+    .timer-main { font-size: clamp(58px, 17vw, 76px); font-weight: 390; line-height: 1; }
+    .timer-frac { font-size: clamp(34px, 10vw, 44px); font-weight: 360; color: var(--muted); }
+
+    .dial-wrap {
+      flex: 1; display: flex; align-items: center; justify-content: center;
+      min-height: 120px;
+    }
+    #voiceDial { width: min(100%, 330px); height: min(26dvh, 195px); }
+
+    /* Result view */
+    .result-meta {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 14px; font-size: 14px; color: var(--secondary);
+    }
+    .result-status {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-weight: 480; color: var(--text);
+    }
+    .result-scroll {
+      flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch;
+      padding-bottom: 12px;
+    }
+    .result-text {
+      font-size: 21px; line-height: 1.38; letter-spacing: -0.025em;
+      white-space: pre-wrap; user-select: text; -webkit-user-select: text;
+      color: var(--text);
+    }
+    .result-text.short { font-size: 30px; line-height: 1.24; }
+    .result-text.copied-bg span {
+      background: var(--highlight); padding: 1px 4px; border-radius: 4px;
+      box-decoration-break: clone; -webkit-box-decoration-break: clone;
+    }
+    .result-actions {
+      display: flex; align-items: center; gap: 8px;
+      padding-top: 12px; flex-shrink: 0;
+    }
+    .pill-btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+      height: 44px; padding: 0 20px; border-radius: 22px;
+      border: 1px solid var(--border); background: var(--surface-soft);
+      color: var(--secondary); font-size: 14.2px; font-weight: 500;
+      cursor: pointer; transition: transform 0.1s;
+    }
+    .pill-btn:active { transform: scale(0.97); }
+    .pill-btn.primary {
+      background: var(--text); color: var(--bg); border-color: transparent;
+    }
+    .pill-btn.recording {
+      background: var(--red); color: #fff; border-color: transparent;
+    }
+
+    /* Bottom Thumb Controls */
+    .controls {
+      flex-shrink: 0; display: flex; flex-direction: column; gap: 14px;
+    }
+    .sub-row {
+      display: flex; align-items: center; justify-content: space-between;
+      height: 40px;
+    }
+    .lang-label {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 14.5px; color: var(--secondary); cursor: pointer;
+      background: none; border: none; padding: 6px 0;
+    }
+    .add-pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      height: 36px; padding: 0 15px; border-radius: 18px;
+      background: var(--surface); border: none; color: var(--text);
+      font-size: 13.8px; font-weight: 500; cursor: pointer;
+    }
+    .cancel-btn {
+      display: inline-flex; align-items: center; gap: 5px;
+      background: none; border: none; color: var(--text);
+      font-size: 14.5px; font-weight: 480; padding: 8px 4px; cursor: pointer;
+      margin-left: auto;
+    }
+
+    /* Sculpted Graphite Keycap Button */
+    .keycap-btn {
+      position: relative; width: 100%; height: 78px;
+      border-radius: 16px; border: 1px solid rgba(255, 255, 255, 0.12);
+      background: linear-gradient(180deg, #272729 0%, #121214 100%);
+      color: #fcfcfc; font-size: 18px; font-weight: 500; letter-spacing: -0.02em;
+      display: flex; align-items: center; justify-content: center; gap: 10px;
+      cursor: pointer; user-select: none; touch-action: manipulation;
+      box-shadow: 0 12px 26px rgba(0, 0, 0, 0.24), 0 3px 8px rgba(0, 0, 0, 0.18), inset 0 1px 0 rgba(255,255,255,0.16);
+      transition: transform 0.18s cubic-bezier(0.22, 1.4, 0.36, 1), box-shadow 0.14s ease, filter 0.14s ease, opacity 0.2s;
+    }
+    .keycap-btn::before {
+      content: ""; position: absolute; inset: 5px; border-radius: 11px;
+      background: linear-gradient(160deg, rgba(255,255,255,0.06), rgba(0,0,0,0.18));
+      border: 1px solid rgba(255,255,255,0.06); pointer-events: none;
+    }
+    .keycap-btn:active,
+    .keycap-btn.pressed {
+      transform: translateY(3.5px) scale(0.982);
+      box-shadow: 0 3px 8px rgba(0, 0, 0, 0.24), 0 1px 3px rgba(0, 0, 0, 0.2), inset 0 2px 4px rgba(0,0,0,0.35);
+      filter: brightness(0.92);
+    }
+    .keycap-btn.busy { opacity: 0.65; pointer-events: none; }
+    .keycap-dot {
+      width: 11px; height: 11px; border-radius: 50%; background: var(--red);
+      position: relative; z-index: 1; transition: border-radius 0.15s;
+    }
+    .keycap-btn.recording .keycap-dot { border-radius: 3px; }
+    .keycap-label { position: relative; z-index: 1; }
+    .keycap-grip {
+      position: absolute; top: 13px; right: 14px;
+      display: grid; grid-template-columns: repeat(3, 2.2px); gap: 2.6px;
+      opacity: 0.26; pointer-events: none;
+    }
+    .keycap-grip i { width: 2.2px; height: 2.2px; border-radius: 50%; background: #fff; display: block; }
+    .keycap-grip i.e { opacity: 0; }
+
+    /* Onboarding / First Launch View */
+    .onboard-view {
+      display: none; flex-direction: column; flex: 1; min-height: 0;
+    }
+    .onboard-view.active { display: flex; }
+    .onboard-wave {
+      flex: 1; display: flex; align-items: center; justify-content: center;
+      position: relative; min-height: 150px;
+    }
+    .onboard-icon {
+      width: 104px; height: 104px; border-radius: 26px;
+      box-shadow: 0 18px 36px rgba(0,0,0,0.12), 0 4px 10px rgba(0,0,0,0.08);
+      position: relative; z-index: 2;
+    }
+    .onboard-bars {
+      position: absolute; inset: 0; display: flex; align-items: center;
+      justify-content: space-between; padding: 0 4px; opacity: 0.25; pointer-events: none;
+    }
+    .onboard-bars span {
+      width: 2.5px; border-radius: 2px; background: var(--text);
+    }
+    .onboard-hint {
+      text-align: center; font-size: 15px; line-height: 1.38;
+      color: var(--secondary); margin: 0 0 14px;
+    }
+    .try-browser-btn {
+      background: none; border: none; color: var(--secondary);
+      font-size: 14.5px; font-weight: 460; padding: 8px; cursor: pointer;
+      text-align: center; width: 100%;
+    }
+    .seg-tabs {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
+      background: var(--surface); border-radius: 22px; padding: 3px;
+    }
+    .seg-tab {
+      height: 38px; border-radius: 19px; border: none; background: transparent;
+      color: var(--secondary); font-size: 14px; font-weight: 500; cursor: pointer;
+    }
+    .seg-tab.active {
+      background: var(--sheet-bg); color: var(--text);
+      box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+    }
+    .install-step {
+      display: flex; align-items: center; gap: 14px; padding: 12px 0;
+    }
+    .step-ico {
+      width: 34px; height: 34px; border-radius: 10px; background: var(--surface);
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+      font-size: 16px; color: var(--text);
+    }
+    .step-t { font-size: 15.5px; font-weight: 520; color: var(--text); }
+    .step-s { font-size: 13.5px; color: var(--secondary); margin-top: 2px; }
+
+    /* Sheets & Modals */
+    .sheet-backdrop {
+      position: fixed; inset: 0; z-index: 40;
+      background: var(--sheet-backdrop);
+      display: none; align-items: flex-end; justify-content: center;
+    }
+    .sheet-backdrop.open { display: flex; }
+    .sheet {
+      width: 100%; max-width: 480px; max-height: 82dvh;
+      background: var(--sheet-bg); border-radius: 26px 26px 0 0;
+      padding: 18px 22px calc(max(20px, env(safe-area-inset-bottom) + 12px));
+      display: flex; flex-direction: column; gap: 14px;
+      box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.16);
+      overflow-y: auto;
+    }
+    .sheet-head {
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .sheet-title { font-size: 26px; font-weight: 500; letter-spacing: -0.04em; margin: 0; }
+    .close-circle {
+      width: 38px; height: 38px; border-radius: 50%;
+      background: var(--surface); border: none; color: var(--text);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 18px; cursor: pointer;
+    }
+
+    .list-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 14px 0; border-bottom: 1px solid var(--border);
+      background: none; border-left: none; border-right: none; border-top: none;
+      width: 100%; text-align: left; color: var(--text); font-size: 16px; cursor: pointer;
+    }
+    .list-row:last-child { border-bottom: none; }
+    .list-sub { font-size: 13px; color: var(--secondary); margin-top: 2px; }
+
+    .search-input {
+      width: 100%; height: 42px; padding: 0 14px; border-radius: 12px;
+      border: none; background: var(--surface); color: var(--text);
+      font-size: 15px; outline: none;
+    }
+
+    /* History Full Screen */
+    .full-modal {
+      position: fixed; inset: 0; z-index: 50;
+      background: var(--bg); display: none; flex-direction: column;
+      max-width: 480px; margin: 0 auto;
+      padding: calc(env(safe-area-inset-top) + 12px) 22px calc(max(20px, env(safe-area-inset-bottom) + 12px));
+    }
+    .full-modal.open { display: flex; }
+    .hist-sub {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 0 12px; border-bottom: 1px solid var(--border);
+      font-size: 14px; color: var(--secondary);
+    }
+    .text-btn {
+      background: none; border: none; color: var(--secondary);
+      font-size: 14px; font-weight: 460; cursor: pointer; padding: 4px;
+    }
+    .hist-list { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+    .hist-item {
+      padding: 14px 0; border-bottom: 1px solid var(--border);
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .hist-row-top {
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 13.5px; color: var(--secondary);
+    }
+    .hist-copy-btn {
+      background: none; border: none; color: var(--secondary);
+      padding: 6px; cursor: pointer;
+    }
+    .hist-body { font-size: 16px; line-height: 1.4; color: var(--text); }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="topbar">
+      <div class="wordmark" id="wordmarkBtn">un<span class="wordmark-dash"></span>type</div>
+      <div class="topbar-right">
+        <button class="install-mini-btn" id="installTopBtn" type="button">＋ Установить</button>
+        <button class="history-btn" id="historyBtn" type="button">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>
+          История
+        </button>
+      </div>
+    </div>
+
+    <div class="stage">
+      <!-- 0. First Launch / Public Page (shown in browser before installing PWA) -->
+      <div class="onboard-view" id="onboardView">
+        <h1 class="hero-title">Говорите,<br>не печатайте<span class="caret-bar"></span></h1>
+        <p class="hero-sub">Офлайн-диктовка голосом.<br>Текст готов за секунду — в один тап.</p>
+        <div class="model-progress" id="onboardModelStatus"></div>
+        <div class="onboard-wave">
+          <div class="onboard-bars" aria-hidden="true" id="onboardBars"></div>
+          <img class="onboard-icon" src="./apple-touch-icon.png" alt="Untype" />
+        </div>
+        <p class="onboard-hint">Добавьте Untype на главный экран,<br>чтобы запускать диктовку в одно касание.</p>
+      </div>
+
+      <!-- 1. Idle View -->
+      <div class="view active" id="idleView">
+        <h1 class="hero-title">Нажмите<br>и говорите<span class="caret-bar"></span></h1>
+        <p class="hero-sub">Офлайн-диктовка в текст.<br>Без серверов и задержек.</p>
+        <div class="model-progress" id="modelStatus"></div>
+        <div class="dial-wrap">
+          <canvas id="idleDial" aria-hidden="true"></canvas>
+        </div>
+      </div>
+
+      <!-- 2. Recording View -->
+      <div class="view" id="recordView">
+        <div class="rec-badge"><span class="rec-dot"></span>Идёт запись</div>
+        <div class="timer-display">
+          <span class="timer-main" id="timerMain">00:00</span>
+          <span class="timer-frac" id="timerFrac">.00</span>
+        </div>
+        <div class="dial-wrap">
+          <canvas id="voiceDial" aria-label="Уровень голоса"></canvas>
+        </div>
+      </div>
+
+      <!-- 3. Result View -->
+      <div class="view" id="resultView">
+        <div class="result-meta">
+          <div class="result-status" id="resultStatus">Готово</div>
+          <div id="resultDuration">00:00</div>
+        </div>
+        <div class="result-scroll">
+          <div class="result-text" id="resultText"></div>
+        </div>
+        <div class="result-actions">
+          <button class="pill-btn primary" id="copyBtn" type="button">Скопировать</button>
+          <button class="pill-btn" id="retryBtn" type="button" style="display:none">Повторить</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <div class="sub-row" id="idleSubRow">
+        <button class="lang-label" id="langOpenBtn" type="button">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+          <span id="langSummary">Языки</span>
+        </button>
+        <button class="add-pill" id="addLangOpenBtn" type="button">+ Добавить</button>
+      </div>
+
+      <div class="sub-row" id="recSubRow" style="display:none">
+        <button class="cancel-btn" id="cancelBtn" type="button">✕ Отменить</button>
+      </div>
+
+      <button class="keycap-btn" id="mainBtn" type="button">
+        <span class="keycap-dot" id="mainBtnDot"></span>
+        <span class="keycap-label" id="mainBtnLabel">Диктовать</span>
+        <span class="keycap-grip" aria-hidden="true">
+          <i></i><i></i><i></i>
+          <i class="e"></i><i></i><i></i>
+          <i class="e"></i><i class="e"></i><i></i>
+        </span>
+      </button>
+
+      <button class="try-browser-btn" id="tryBrowserBtn" type="button" style="display:none">Попробовать в браузере</button>
+    </div>
+  </div>
+
+  <!-- Install Instructions Sheet (iPhone Safari / Android Chrome) -->
+  <div class="sheet-backdrop" id="installSheet">
+    <div class="sheet">
+      <div class="sheet-head">
+        <h2 class="sheet-title">Как установить</h2>
+        <button class="close-circle" id="closeInstallSheet" type="button">✕</button>
+      </div>
+      <div class="seg-tabs">
+        <button class="seg-tab active" id="tabIos" type="button">iPhone · Safari</button>
+        <button class="seg-tab" id="tabAndroid" type="button">Android · Chrome</button>
+      </div>
+      <div id="stepsIos">
+        <div class="install-step"><div class="step-ico">↑</div><div><div class="step-t">Нажмите «Поделиться»</div><div class="step-s">На панели Safari или в меню «•••».</div></div></div>
+        <div class="install-step"><div class="step-ico">＋</div><div><div class="step-t">На экран «Домой»</div><div class="step-s">Выберите этот пункт внизу списка.</div></div></div>
+        <div class="install-step"><div class="step-ico">✓</div><div><div class="step-t">Нажмите «Добавить»</div><div class="step-s">Включите режим веб-приложения.</div></div></div>
+      </div>
+      <div id="stepsAndroid" style="display:none">
+        <div class="install-step"><div class="step-ico">⋮</div><div><div class="step-t">Откройте меню Chrome</div><div class="step-s">Три точки справа от адреса сайта.</div></div></div>
+        <div class="install-step"><div class="step-ico">＋</div><div><div class="step-t">Установить приложение</div><div class="step-s">Или «Добавить на главный экран».</div></div></div>
+        <div class="install-step"><div class="step-ico">↓</div><div><div class="step-t">Нажмите «Установить»</div><div class="step-s">Подтвердите установку в Chrome.</div></div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- History Full-Screen Modal -->
+  <div class="full-modal" id="historyModal">
+    <div class="sheet-head">
+      <h2 class="sheet-title">История</h2>
+      <button class="close-circle" id="closeHistoryBtn" type="button">✕</button>
+    </div>
+    <div class="hist-sub">
+      <span>За последние 24 часа</span>
+      <button class="text-btn" id="clearHistoryBtn" type="button">Очистить</button>
+    </div>
+    <div class="hist-list" id="historyList"></div>
+  </div>
+
+  <!-- Languages Sheet -->
+  <div class="sheet-backdrop" id="langSheet">
+    <div class="sheet">
+      <div class="sheet-head">
+        <h2 class="sheet-title">Языки</h2>
+        <button class="close-circle" id="closeLangSheet" type="button">✕</button>
+      </div>
+      <div id="langRows"></div>
+      <button class="pill-btn" id="openCatalogBtn" type="button" style="width:100%;color:var(--text)">+ Добавить языки</button>
+    </div>
+  </div>
+
+  <!-- Add Languages Catalog Sheet -->
+  <div class="sheet-backdrop" id="catalogSheet">
+    <div class="sheet">
+      <div class="sheet-head">
+        <h2 class="sheet-title">Добавить языки</h2>
+        <button class="close-circle" id="closeCatalogSheet" type="button">✕</button>
+      </div>
+      <input class="search-input" id="langSearch" type="search" placeholder="Найти из 75 языков…" />
+      <div id="catalogList"></div>
+      <div style="text-align:center;font-size:12.5px;color:var(--muted)" id="catalogNote">
+        Сохраняются на телефоне · Работают офлайн
+      </div>
+    </div>
+  </div>
+
+  <!-- TinyASR WASM Worker -->
+  <script id="wasm-worker-src" type="text/plain">
+    let x = null, MEM = null, M = 0;
+    const mem = () => new Uint8Array(MEM.buffer);
+    function str(p) {
+      if (!p) return "";
+      const m = mem();
+      let e = p;
+      while (m[e]) e++;
+      return new TextDecoder().decode(m.slice(p, e));
+    }
+    function put(b) {
+      const p = x.tinyasr_alloc(b.length);
+      mem().set(b, p);
+      return [p, b.length];
+    }
+    function cstr(s) { return put(new TextEncoder().encode(s + "\0")); }
+    function free([p, n]) { x.tinyasr_dealloc(p, n); }
+    function withPcm(a, fn) {
+      const p = x.tinyasr_alloc(a.length * 4);
+      new Float32Array(MEM.buffer, p, a.length).set(a);
+      try { return fn(p); } finally { x.tinyasr_dealloc(p, a.length * 4); }
+    }
+    function joinWords(words) {
+      const parts = [];
+      for (const w of words) {
+        const t = w.text || "";
+        if (!t) continue;
+        if (w.join || t === "\n" || t === "\n\n") {
+          parts.push(t);
+        } else {
+          if (parts.length && !parts[parts.length - 1].endsWith("\n") && !parts[parts.length - 1].endsWith(" ")) {
+            parts.push(" ");
+          }
+          parts.push(t);
+        }
+      }
+      return parts.join("").trim();
+    }
+
+    onmessage = (ev) => {
+      const m = ev.data;
+      try {
+        if (m.type === "init") {
+          const now = () => performance.now() / 1000;
+          const mod = new WebAssembly.Module(m.wasm);
+          x = new WebAssembly.Instance(mod, { env: { now } }).exports;
+          MEM = x.memory;
+          const a = put(new Uint8Array(m.model));
+          const v = put(new Uint8Array(m.vad));
+          const err = x.tinyasr_alloc(256);
+          M = x.tinyasr_load(a[0], a[1], v[0], v[1], err, 256);
+          free(a); free(v);
+          const e = str(err); x.tinyasr_dealloc(err, 256);
+          if (!M) throw new Error(e || "tinyasr_load failed");
+          if (m.para) {
+            const pb = put(new Uint8Array(m.para));
+            const pe = x.tinyasr_alloc(256);
+            x.tinyasr_set_para(M, pb[0], pb[1], pe, 256);
+            free(pb); x.tinyasr_dealloc(pe, 256);
+          }
+          postMessage({ type: "ready" });
+        } else if (m.type === "transcribe") {
+          const t0 = performance.now();
+          const langArg = (m.lang && m.lang !== "auto") ? m.lang : "ru";
+          const l = cstr(langArg);
+          const err = x.tinyasr_alloc(512);
+          mem()[err] = 0;
+          const f = x.tinyasr_file_new(M, l[0], 1, err, 512);
+          const e = str(err);
+          free(l); x.tinyasr_dealloc(err, 512);
+          if (!f) throw new Error(e || "tinyasr_file_new failed");
+
+          const words = [];
+          const drain = () => {
+            for (let r; (r = x.tinyasr_file_next(f));) {
+              words.push(...JSON.parse(str(r)));
+            }
+          };
+          const pcm = m.pcm;
+          for (let off = 0; off < pcm.length; off += 80000) {
+            const ch = pcm.subarray(off, Math.min(off + 80000, pcm.length));
+            withPcm(ch, (p) => x.tinyasr_file_push(f, p, ch.length));
+            drain();
+          }
+          x.tinyasr_file_finish(f);
+          drain();
+          x.tinyasr_file_free(f);
+          const text = joinWords(words);
+          postMessage({ type: "done", id: m.id, text, ms: Math.round(performance.now() - t0) });
+        }
+      } catch (err) {
+        postMessage({ type: "error", id: m.id, text: String(err && err.message || err) });
+      }
+    };
+  </script>
+
+  <script>
+    const HIST_STORAGE = 'untype_history_24h';
+    const OLD_HIST_STORAGE = 'voxa_history_24h';
+    const LANG_STORAGE = 'untype_pwa_lang';
+    const CACHE_NAME = 'untype-wasm-v1';
+
+    // Migrate old history once
+    if (!localStorage.getItem(HIST_STORAGE) && localStorage.getItem(OLD_HIST_STORAGE)) {
+      localStorage.setItem(HIST_STORAGE, localStorage.getItem(OLD_HIST_STORAGE));
+    }
+
+    const INSTALLED_LANGS = [
+      { code: 'auto', label: 'Авто' },
+      { code: 'ru', label: 'Русский' },
+      { code: 'uk', label: 'Українська' },
+      { code: 'en', label: 'English' }
+    ];
+    const CATALOG_LANGS = [
+      { code: 'de', name: 'Deutsch', ru: 'Немецкий', mb: 35 },
+      { code: 'es', name: 'Español', ru: 'Испанский', mb: 34 },
+      { code: 'pl', name: 'Polski', ru: 'Польский', mb: 32 },
+      { code: 'fr', name: 'Français', ru: 'Французский', mb: 36 },
+      { code: 'it', name: 'Italiano', ru: 'Итальянский', mb: 33 },
+      { code: 'pt', name: 'Português', ru: 'Португальский', mb: 34 },
+      { code: 'tr', name: 'Türkçe', ru: 'Турецкий', mb: 34 },
+      { code: 'ja', name: '日本語', ru: 'Японский', mb: 37 }
+    ];
+
+    let currentLang = localStorage.getItem(LANG_STORAGE) || 'auto';
+    let lastDurationSec = 0;
+    let isRecording = false;
+
+    const onboardView = document.getElementById('onboardView');
+    const onboardModelStatus = document.getElementById('onboardModelStatus');
+    const tryBrowserBtn = document.getElementById('tryBrowserBtn');
+    const installSheet = document.getElementById('installSheet');
+    const mainBtnDot = document.getElementById('mainBtnDot');
+    const idleView = document.getElementById('idleView');
+    const recordView = document.getElementById('recordView');
+    const resultView = document.getElementById('resultView');
+    const historyBtn = document.getElementById('historyBtn');
+    const installTopBtn = document.getElementById('installTopBtn');
+    const wordmarkBtn = document.getElementById('wordmarkBtn');
+    const modelStatus = document.getElementById('modelStatus');
+    const timerMain = document.getElementById('timerMain');
+    const timerFrac = document.getElementById('timerFrac');
+    const resultStatus = document.getElementById('resultStatus');
+    const resultDuration = document.getElementById('resultDuration');
+    const resultText = document.getElementById('resultText');
+    const copyBtn = document.getElementById('copyBtn');
+    const retryBtn = document.getElementById('retryBtn');
+    const idleSubRow = document.getElementById('idleSubRow');
+    const recSubRow = document.getElementById('recSubRow');
+    const mainBtn = document.getElementById('mainBtn');
+    const mainBtnLabel = document.getElementById('mainBtnLabel');
+    const cancelBtn = document.getElementById('cancelBtn');
+    const dial = document.getElementById('voiceDial');
+    const idleDial = document.getElementById('idleDial');
+    let dialContext = null, dialFrame = null;
+
+    // Generate decorative wave bars behind app icon on onboarding screen
+    const obBars = document.getElementById('onboardBars');
+    [18,28,42,64,48,82,56,34,90,46,24,0,0,0,0,0,0,26,52,88,62,40,74,50,36,24,16].forEach(h => {
+      const s = document.createElement('span');
+      s.style.height = h + 'px';
+      if (!h) s.style.opacity = '0';
+      obBars.appendChild(s);
+    });
+
+    const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    const isAndroid = /android/i.test(navigator.userAgent);
+    let deferredInstallPrompt = null;
+    let currentView = isStandalone ? 'idle' : 'onboard';
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+    });
+
+    function showView(name) {
+      currentView = name;
+      onboardView.classList.toggle('active', name === 'onboard');
+      idleView.classList.toggle('active', name === 'idle');
+      recordView.classList.toggle('active', name === 'recording');
+      resultView.classList.toggle('active', name === 'result');
+
+      historyBtn.style.visibility = name === 'onboard' ? 'hidden' : 'visible';
+      historyBtn.classList.toggle('dimmed', name === 'recording');
+      installTopBtn.style.display = (!isStandalone && (name === 'idle' || name === 'result')) ? 'inline-flex' : 'none';
+      idleSubRow.style.display = (name === 'idle' || name === 'result') ? 'flex' : 'none';
+      recSubRow.style.display = name === 'recording' ? 'flex' : 'none';
+      tryBrowserBtn.style.display = name === 'onboard' ? 'block' : 'none';
+      mainBtnDot.style.display = name === 'onboard' ? 'none' : 'inline-block';
+      mainBtn.classList.toggle('recording', name === 'recording');
+
+      if (name === 'onboard') mainBtnLabel.textContent = '＋ Как установить';
+      else if (name === 'recording') mainBtnLabel.textContent = 'Остановить';
+      else if (name === 'result') mainBtnLabel.textContent = 'Новая запись';
+      else mainBtnLabel.textContent = 'Диктовать';
+
+      if (name === 'idle') requestAnimationFrame(renderIdleDial);
+    }
+
+    function setModelStatus(msg, isErr = false) {
+      modelStatus.textContent = msg;
+      modelStatus.className = 'model-progress' + (isErr ? ' err' : '');
+      onboardModelStatus.textContent = msg;
+      onboardModelStatus.className = 'model-progress' + (isErr ? ' err' : '');
+    }
+
+    showView(currentView);
+
+    // --- WASM TinyASR Engine ---
+    let wasmWorker = null;
+    let wasmReady = false;
+    let wasmInitPromise = null;
+    let reqCounter = 0;
+    const pendingReqs = new Map();
+
+    async function fetchCached(url, onProgress, fallbackTotal = 0) {
+      const cache = ('caches' in window) ? await caches.open(CACHE_NAME) : null;
+      if (cache) {
+        const hit = await cache.match(url);
+        if (hit) {
+          if (onProgress) onProgress(100);
+          return await hit.arrayBuffer();
+        }
+      }
+      const resp = await fetch(url);
+      if (!resp.ok) throw new Error('Fetch ' + url + ' ' + resp.status);
+      const total = Number(resp.headers.get('content-length') || 0) || fallbackTotal;
+      if (!resp.body || !total || !onProgress) {
+        const clone = resp.clone();
+        const buf = await resp.arrayBuffer();
+        if (cache) await cache.put(url, clone);
+        return buf;
+      }
+      const reader = resp.body.getReader();
+      const chunks = [];
+      let received = 0;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value);
+        received += value.length;
+        onProgress(Math.min(99, Math.round((received / total) * 100)));
+      }
+      const out = new Uint8Array(received);
+      let pos = 0;
+      for (const c of chunks) { out.set(c, pos); pos += c.length; }
+      if (cache) {
+        await cache.put(url, new Response(out.buffer, {
+          headers: { 'Content-Type': resp.headers.get('Content-Type') || 'application/octet-stream' }
+        }));
+      }
+      return out.buffer;
+    }
+
+    const ASSET_BASE = location.pathname.endsWith('/') ? './' : (location.pathname + '/');
+    async function initWasmEngine() {
+      if (wasmReady) return true;
+      if (wasmInitPromise) return wasmInitPromise;
+      wasmInitPromise = (async () => {
+        try {
+          setModelStatus('Загрузка офлайн-модели (38 МБ)…');
+          let wasmBuf = null;
+          try {
+            const relaxed = await fetchCached(ASSET_BASE + 'wasm/tinyasr-relaxed.wasm');
+            if (WebAssembly.validate(relaxed)) wasmBuf = relaxed;
+          } catch {}
+          if (!wasmBuf) wasmBuf = await fetchCached(ASSET_BASE + 'wasm/tinyasr.wasm');
+
+          const [vadBuf, paraBuf, modelBuf] = await Promise.all([
+            fetchCached(ASSET_BASE + 'wasm/silero_vad.onnx'),
+            fetchCached(ASSET_BASE + 'wasm/tinypar.tpar').catch(() => null),
+            fetchCached(ASSET_BASE + 'wasm/en-ru-uk.tzf', (pct) => {
+              if (!isRecording) setModelStatus(pct < 100 ? `Загрузка офлайн-модели: ${pct}%` : 'Инициализация модели…');
+            }, 38257705)
+          ]);
+
+          const workerBlob = new Blob([document.getElementById('wasm-worker-src').textContent], { type: 'text/javascript' });
+          wasmWorker = new Worker(URL.createObjectURL(workerBlob));
+
+          await new Promise((resolve, reject) => {
+            wasmWorker.onmessage = (ev) => {
+              const d = ev.data;
+              if (d.type === 'ready') { wasmReady = true; resolve(); }
+              else if (d.type === 'done') {
+                const p = pendingReqs.get(d.id);
+                if (p) { pendingReqs.delete(d.id); p.resolve(d); }
+              } else if (d.type === 'error') {
+                if (d.id != null) {
+                  const p = pendingReqs.get(d.id);
+                  if (p) { pendingReqs.delete(d.id); p.reject(new Error(d.text)); }
+                } else reject(new Error(d.text));
+              }
+            };
+            wasmWorker.onerror = (e) => reject(e);
+            const transfers = [wasmBuf, modelBuf, vadBuf];
+            if (paraBuf) transfers.push(paraBuf);
+            wasmWorker.postMessage({ type: 'init', wasm: wasmBuf, model: modelBuf, vad: vadBuf, para: paraBuf }, transfers);
+          });
+
+          setModelStatus('Офлайн-модель готова · 38 МБ');
+          return true;
+        } catch (err) {
+          console.error('WASM init failed:', err);
+          wasmReady = false;
+          wasmInitPromise = null;
+          setModelStatus('Ошибка WASM: ' + (err && err.message ? err.message : 'fallback'), true);
+          return false;
+        }
+      })();
+      return wasmInitPromise;
+    }
+
+    async function blobTo16kPCM(blob) {
+      const arrBuf = await blob.arrayBuffer();
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      const actx = new AudioCtx();
+      try {
+        const decoded = await actx.decodeAudioData(arrBuf);
+        const len = Math.max(1, Math.ceil(decoded.duration * 16000));
+        const offline = new OfflineAudioContext(1, len, 16000);
+        const src = offline.createBufferSource();
+        src.buffer = decoded;
+        src.connect(offline.destination);
+        src.start(0);
+        const rendered = await offline.startRendering();
+        return new Float32Array(rendered.getChannelData(0));
+      } finally {
+        try { await actx.close(); } catch {}
+      }
+    }
+
+    async function transcribeWasm(blob) {
+      const ok = await initWasmEngine();
+      if (!ok || !wasmWorker) throw new Error('WASM unavailable');
+      const pcm = await blobTo16kPCM(blob);
+      const id = ++reqCounter;
+      return await new Promise((resolve, reject) => {
+        pendingReqs.set(id, { resolve, reject });
+        wasmWorker.postMessage({ type: 'transcribe', id, pcm, lang: currentLang }, [pcm.buffer]);
+      });
+    }
+
+    async function transcribeBlob(blob) {
+      try {
+        const res = await transcribeWasm(blob);
+        return (res?.text || '').trim();
+      } catch {
+        const cleanMime = (mimeType || 'audio/mp4').split(';')[0];
+        const resp = await fetch('./api/transcribe', {
+          method: 'POST',
+          headers: { 'Content-Type': cleanMime },
+          body: blob
+        });
+        if (!resp.ok) throw new Error('ASR ' + resp.status);
+        const data = await resp.json();
+        return (data?.text || '').trim();
+      }
+    }
+
+    if (isStandalone) {
+      initWasmEngine();
+    }
+
+    // --- Voice Dial 07 (Adaptive Light / Dark) ---
+    function renderIdleDial() {
+      if (!idleDial || !idleDial.clientWidth) return;
+      const ratio = Math.min(3, window.devicePixelRatio || 1);
+      const w = Math.round(idleDial.clientWidth * ratio);
+      const h = Math.round(idleDial.clientHeight * ratio);
+      if (idleDial.width !== w || idleDial.height !== h) {
+        idleDial.width = w; idleDial.height = h;
+      }
+      drawVoiceDial(idleDial, 0.0, 0.0);
+    }
+    window.addEventListener('resize', renderIdleDial);
+    if (window.matchMedia) {
+      window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', renderIdleDial);
+    }
+
+    function drawVoiceDial(canvas, level, peak) {
+      const dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      const ctx = canvas.getContext('2d');
+      const scale = Math.min(canvas.width / 316, canvas.height / 180);
+      if (!(scale > 0)) return;
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.translate(canvas.width / 2, canvas.height / 2 + 78 * scale);
+      ctx.scale(scale, scale);
+      ctx.lineCap = 'round';
+      const ink = dark ? '#f8f8fa' : '#19191b', red = '#ff392c';
+      const angle = 132 * level - 66;
+      const xy = (r, a) => [r * Math.sin(a * Math.PI / 180), -r * Math.cos(a * Math.PI / 180)];
+      function mark(start, end, a, width, color) {
+        ctx.strokeStyle = color; ctx.lineWidth = width; ctx.beginPath();
+        ctx.moveTo(...xy(start, a)); ctx.lineTo(...xy(end, a)); ctx.stroke();
+      }
+      function dot(p, r, color) {
+        ctx.fillStyle = color; ctx.beginPath(); ctx.arc(...p, r, 0, 2 * Math.PI); ctx.fill();
+      }
+      for (let i = 0; i < 27; i++) {
+        const major = i % 5 === 3;
+        mark(145, major ? 154 : 149, -66 + 132 * i / 26, major ? 1.4 : 1, i >= 22 ? red : major ? ink : dark ? '#7c7c82' : '#76767a');
+      }
+      const off = dark ? '#2c2c30' : '#e8e8ea';
+      for (let i = 0; i < 33; i++) {
+        const a = i * 4 - 64;
+        mark(95, 132, a, 3.8, a > angle ? off : i >= 28 ? red : ink);
+      }
+      dot(xy(85, 132 * peak - 66), 2.55, ink);
+      ctx.shadowColor = dark ? '#000b' : '#0003'; ctx.shadowBlur = 2 * scale; ctx.shadowOffsetY = 2 * scale; ctx.shadowOffsetX = scale;
+      mark(-4, 153, angle, 1.9, ink); mark(153, 161, angle, 2.1, red);
+      dot([0, 0], 6, ink); ctx.shadowColor = 'transparent'; dot([0, 0], 2, dark ? '#000' : '#fff');
+      ctx.restore();
+    }
+
+    function stopDial() {
+      cancelAnimationFrame(dialFrame);
+      dialContext?.close().catch(() => {});
+      dialContext = null;
+    }
+
+    function startDial(input) {
+      try {
+        const ac = dialContext = new (window.AudioContext || window.webkitAudioContext)();
+        const analyser = ac.createAnalyser(); analyser.fftSize = 1024;
+        ac.createMediaStreamSource(input).connect(analyser);
+        ac.resume().catch(() => {});
+        const samples = new Float32Array(analyser.fftSize);
+        let level = 0, peak = 0, last = performance.now();
+        function update(now) {
+          if (ac !== dialContext) return;
+          const dt = Math.min(0.1, (now - last) / 1000); last = now;
+          analyser.getFloatTimeDomainData(samples);
+          let sum = 0; for (const x of samples) sum += x * x;
+          const target = Math.min(1, Math.max(0, (20 * Math.log10(Math.sqrt(sum / samples.length) + 1e-7) + 55) / 48));
+          level += (target - level) * (1 - Math.exp(-dt / (target > level ? 0.058 : 0.17)));
+          peak = Math.max(level, peak - 0.25 * dt);
+          const ratio = Math.min(3, window.devicePixelRatio || 1);
+          const w = Math.round(dial.clientWidth * ratio), h = Math.round(dial.clientHeight * ratio);
+          if (dial.width !== w || dial.height !== h) { dial.width = w; dial.height = h; }
+          drawVoiceDial(dial, level, peak);
+          dialFrame = requestAnimationFrame(update);
+        }
+        dialFrame = requestAnimationFrame(update);
+      } catch { stopDial(); }
+    }
+
+    // --- Recording & 25-min Segment Rotation ---
+    const SEGMENT_MS = 25 * 60 * 1000;
+    let mediaRecorder = null, stream = null, chunks = [], completedBlobs = [];
+    let startedAt = 0, timerRaf = null, segmentTimerId = null;
+    let wakeLock = null, mimeType = 'audio/mp4', lastFailedBlobs = null;
+
+    function formatMMSS(sec) {
+      const m = String(Math.floor(sec / 60)).padStart(2, '0');
+      const s = String(Math.floor(sec % 60)).padStart(2, '0');
+      return `${m}:${s}`;
+    }
+
+    function tickTimer() {
+      if (!isRecording) return;
+      const elapsed = (Date.now() - startedAt) / 1000;
+      timerMain.textContent = formatMMSS(elapsed);
+      timerFrac.textContent = '.' + String(Math.floor((elapsed - Math.floor(elapsed)) * 100)).padStart(2, '0');
+      timerRaf = requestAnimationFrame(tickTimer);
+    }
+
+    function spawnSegmentRecorder() {
+      chunks = [];
+      mediaRecorder = new MediaRecorder(stream, { mimeType });
+      mediaRecorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) chunks.push(e.data); };
+      mediaRecorder.start(5000);
+    }
+
+    async function rotateSegment() {
+      if (!isRecording || !mediaRecorder) return;
+      const oldRec = mediaRecorder;
+      const done = new Promise(r => { oldRec.onstop = r; });
+      oldRec.stop();
+      await done;
+      if (chunks.length > 0) completedBlobs.push(new Blob(chunks, { type: mimeType }));
+      if (isRecording && stream) spawnSegmentRecorder();
+    }
+
+    async function startRecording() {
+      try {
+        retryBtn.style.display = 'none';
+        lastFailedBlobs = null;
+        completedBlobs = [];
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        mimeType = MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4'
+                 : MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus'
+                 : 'audio/webm';
+        spawnSegmentRecorder();
+        isRecording = true;
+        startedAt = Date.now();
+        showView('recording');
+        startDial(stream);
+        tickTimer();
+        try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch {}
+        segmentTimerId = setInterval(rotateSegment, SEGMENT_MS);
+      } catch {
+        setModelStatus('Нет доступа к микрофону', true);
+      }
+    }
+
+    function cancelRecording() {
+      if (!isRecording) return;
+      isRecording = false;
+      cancelAnimationFrame(timerRaf);
+      clearInterval(segmentTimerId);
+      stopDial();
+      try { wakeLock?.release(); } catch {}
+      wakeLock = null;
+      if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+        mediaRecorder.onstop = null;
+        mediaRecorder.stop();
+      }
+      stream?.getTracks().forEach(t => t.stop());
+      mediaRecorder = null; stream = null; chunks = []; completedBlobs = [];
+      showView('idle');
+    }
+
+    async function stopAndTranscribe() {
+      if (!mediaRecorder) return;
+      isRecording = false;
+      lastDurationSec = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
+      cancelAnimationFrame(timerRaf);
+      clearInterval(segmentTimerId);
+      stopDial();
+      try { wakeLock?.release(); } catch {}
+      wakeLock = null;
+
+      mainBtn.classList.add('busy');
+      mainBtnLabel.textContent = 'Расшифровка…';
+
+      const rec = mediaRecorder;
+      const done = new Promise(r => { rec.onstop = r; });
+      rec.stop();
+      stream?.getTracks().forEach(t => t.stop());
+      await done;
+
+      if (chunks.length > 0) completedBlobs.push(new Blob(chunks, { type: mimeType }));
+      const blobs = completedBlobs.filter(b => b.size >= 500);
+      completedBlobs = []; chunks = []; mediaRecorder = null; stream = null;
+
+      if (blobs.length === 0) {
+        mainBtn.classList.remove('busy');
+        showView('idle');
+        setModelStatus('Запись слишком короткая', true);
+        return;
+      }
+
+      await processBlobs(blobs);
+    }
+
+    async function processBlobs(blobs) {
+      mainBtn.classList.add('busy');
+      mainBtnLabel.textContent = 'Расшифровка…';
+      retryBtn.style.display = 'none';
+
+      let autoCopied = false;
+      const textPromise = (async () => {
+        const parts = [];
+        for (let i = 0; i < blobs.length; i++) {
+          const t = await transcribeBlob(blobs[i]);
+          if (t) parts.push(t);
+        }
+        return parts.join(' ').trim();
+      })();
+
+      if (window.ClipboardItem && navigator.clipboard?.write) {
+        try {
+          const item = new ClipboardItem({ 'text/plain': textPromise.then(t => new Blob([t], { type: 'text/plain' })) });
+          navigator.clipboard.write([item]).then(() => { autoCopied = true; }).catch(() => {});
+        } catch {}
+      }
+
+      try {
+        const text = await textPromise;
+        mainBtn.classList.remove('busy');
+        if (!text) {
+          showView('idle');
+          setModelStatus('Речь не распознана', true);
+          return;
+        }
+        lastFailedBlobs = null;
+        saveHistoryItem(text, lastDurationSec, currentLang);
+
+        if (!autoCopied && navigator.clipboard?.writeText) {
+          try { await navigator.clipboard.writeText(text); autoCopied = true; } catch {}
+        }
+
+        renderResult(text, lastDurationSec, autoCopied);
+        showView('result');
+      } catch {
+        mainBtn.classList.remove('busy');
+        lastFailedBlobs = blobs;
+        resultStatus.textContent = 'Ошибка распознавания — запись сохранена';
+        resultDuration.textContent = formatMMSS(lastDurationSec);
+        resultText.textContent = '';
+        retryBtn.style.display = 'inline-flex';
+        showView('result');
+      }
+    }
+
+    function renderResult(text, sec, copied) {
+      const dur = formatMMSS(sec);
+      resultText.className = 'result-text' + (text.length < 110 ? ' short' : '') + (copied ? ' copied-bg' : '');
+      resultText.innerHTML = '';
+      const span = document.createElement('span');
+      span.textContent = text;
+      resultText.appendChild(span);
+
+      if (copied) {
+        resultStatus.textContent = '✓ Скопировано в буфер';
+        resultDuration.textContent = dur;
+        copyBtn.className = 'pill-btn';
+        copyBtn.textContent = 'Скопировать ещё раз';
+      } else {
+        resultStatus.textContent = dur;
+        resultDuration.textContent = '';
+        copyBtn.className = 'pill-btn primary';
+        copyBtn.textContent = 'Скопировать';
+      }
+    }
+
+    // --- History (24h) ---
+    function loadHistory() {
+      try {
+        const cutoff = Date.now() - 24 * 3600 * 1000;
+        const arr = JSON.parse(localStorage.getItem(HIST_STORAGE) || '[]');
+        return arr.filter(x => x.ts >= cutoff);
+      } catch { return []; }
+    }
+    function saveHistoryItem(text, dur, lang) {
+      const arr = loadHistory();
+      arr.unshift({ ts: Date.now(), text, dur: dur || 0, lang: (lang || 'auto').toUpperCase() });
+      localStorage.setItem(HIST_STORAGE, JSON.stringify(arr.slice(0, 100)));
+    }
+
+    const historyModal = document.getElementById('historyModal');
+    const historyList = document.getElementById('historyList');
+
+    function renderHistory() {
+      const items = loadHistory();
+      historyList.innerHTML = items.length ? '' : '<div style="padding:36px 0;text-align:center;color:var(--muted);font-size:15px">За 24 часа диктовок пока нет</div>';
+      items.forEach(item => {
+        const el = document.createElement('div');
+        el.className = 'hist-item';
+        const time = new Date(item.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        const dur = item.dur ? formatMMSS(item.dur) : '';
+        el.innerHTML = `
+          <div class="hist-row-top">
+            <span><strong>${time}</strong> ${dur ? '· ' + dur : ''}</span>
+            <button class="hist-copy-btn" type="button" aria-label="Скопировать">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            </button>
+          </div>
+          <div class="hist-body"></div>
+        `;
+        el.querySelector('.hist-body').textContent = item.text;
+        el.querySelector('.hist-copy-btn').addEventListener('click', async () => {
+          try {
+            await navigator.clipboard.writeText(item.text);
+            historyModal.classList.remove('open');
+            renderResult(item.text, item.dur || 0, true);
+            showView('result');
+          } catch {}
+        });
+        historyList.appendChild(el);
+      });
+    }
+
+    // --- Languages & Catalog Sheets ---
+    const langSheet = document.getElementById('langSheet');
+    const langRows = document.getElementById('langRows');
+    const catalogSheet = document.getElementById('catalogSheet');
+    const catalogList = document.getElementById('catalogList');
+    const langSearch = document.getElementById('langSearch');
+    const catalogNote = document.getElementById('catalogNote');
+
+    function renderLangSheet() {
+      langRows.innerHTML = '';
+      INSTALLED_LANGS.forEach(l => {
+        const btn = document.createElement('button');
+        btn.className = 'list-row';
+        btn.type = 'button';
+        btn.innerHTML = `<span>${l.label}</span><span>${currentLang === l.code ? '✓' : ''}</span>`;
+        btn.addEventListener('click', () => {
+          currentLang = l.code;
+          localStorage.setItem(LANG_STORAGE, currentLang);
+          renderLangSheet();
+          langSheet.classList.remove('open');
+        });
+        langRows.appendChild(btn);
+      });
+    }
+
+    function renderCatalog(filter = '') {
+      const q = filter.trim().toLowerCase();
+      const items = q ? CATALOG_LANGS.filter(l => l.name.toLowerCase().includes(q) || l.ru.toLowerCase().includes(q)) : CATALOG_LANGS;
+      catalogList.innerHTML = items.length ? '' : '<div style="padding:20px 0;text-align:center;color:var(--muted)">Ничего не найдено</div>';
+      items.forEach(l => {
+        const btn = document.createElement('button');
+        btn.className = 'list-row';
+        btn.type = 'button';
+        btn.innerHTML = `<div><div>${l.name}</div><div class="list-sub">${l.ru} · ${l.mb} МБ</div></div><span style="color:var(--secondary)">↓</span>`;
+        btn.addEventListener('click', () => {
+          catalogNote.textContent = 'Дополнительные пакеты появятся в публичном релизе Untype.';
+        });
+        catalogList.appendChild(btn);
+      });
+    }
+
+    // --- Event Listeners ---
+    function setInstallTab(platform) {
+      document.getElementById('tabIos').classList.toggle('active', platform === 'ios');
+      document.getElementById('tabAndroid').classList.toggle('active', platform === 'android');
+      document.getElementById('stepsIos').style.display = platform === 'ios' ? 'block' : 'none';
+      document.getElementById('stepsAndroid').style.display = platform === 'android' ? 'block' : 'none';
+    }
+    setInstallTab(isAndroid ? 'android' : 'ios');
+    document.getElementById('tabIos').addEventListener('click', () => setInstallTab('ios'));
+    document.getElementById('tabAndroid').addEventListener('click', () => setInstallTab('android'));
+    document.getElementById('closeInstallSheet').addEventListener('click', () => installSheet.classList.remove('open'));
+    installSheet.addEventListener('click', (e) => { if (e.target === installSheet) installSheet.classList.remove('open'); });
+    tryBrowserBtn.addEventListener('click', () => {
+      showView('idle');
+      initWasmEngine();
+    });
+    installTopBtn.addEventListener('click', () => {
+      if (deferredInstallPrompt) {
+        deferredInstallPrompt.prompt();
+        deferredInstallPrompt = null;
+      } else {
+        installSheet.classList.add('open');
+      }
+    });
+    wordmarkBtn.addEventListener('click', () => {
+      if (!isStandalone && !isRecording && currentView !== 'onboard') {
+        showView('onboard');
+      }
+    });
+
+    // Tactile press animation for iOS Safari / Android (works even on quick tap)
+    let pressTimer = null;
+    mainBtn.addEventListener('pointerdown', () => {
+      clearTimeout(pressTimer);
+      mainBtn.classList.add('pressed');
+    });
+    const releaseKeycap = () => {
+      clearTimeout(pressTimer);
+      pressTimer = setTimeout(() => mainBtn.classList.remove('pressed'), 110);
+    };
+    mainBtn.addEventListener('pointerup', releaseKeycap);
+    mainBtn.addEventListener('pointercancel', releaseKeycap);
+    mainBtn.addEventListener('pointerleave', releaseKeycap);
+
+    mainBtn.addEventListener('click', async () => {
+      if (currentView === 'onboard') {
+        if (deferredInstallPrompt) {
+          deferredInstallPrompt.prompt();
+          deferredInstallPrompt = null;
+        } else {
+          installSheet.classList.add('open');
+        }
+        return;
+      }
+      if (isRecording) stopAndTranscribe();
+      else startRecording();
+    });
+    cancelBtn.addEventListener('click', cancelRecording);
+    retryBtn.addEventListener('click', () => { if (lastFailedBlobs) processBlobs(lastFailedBlobs); });
+    copyBtn.addEventListener('click', async () => {
+      const t = resultText.textContent || '';
+      if (!t) return;
+      try {
+        await navigator.clipboard.writeText(t);
+        renderResult(t, lastDurationSec, true);
+      } catch {
+        resultStatus.textContent = 'Выделите текст вручную';
+      }
+    });
+
+    historyBtn.addEventListener('click', () => { renderHistory(); historyModal.classList.add('open'); });
+    document.getElementById('closeHistoryBtn').addEventListener('click', () => historyModal.classList.remove('open'));
+    document.getElementById('clearHistoryBtn').addEventListener('click', () => {
+      localStorage.removeItem(HIST_STORAGE);
+      renderHistory();
+    });
+
+    document.getElementById('langOpenBtn').addEventListener('click', () => { renderLangSheet(); langSheet.classList.add('open'); });
+    document.getElementById('addLangOpenBtn').addEventListener('click', () => { renderCatalog(); langSearch.value = ''; catalogSheet.classList.add('open'); });
+    document.getElementById('openCatalogBtn').addEventListener('click', () => { langSheet.classList.remove('open'); renderCatalog(); langSearch.value = ''; catalogSheet.classList.add('open'); });
+    document.getElementById('closeLangSheet').addEventListener('click', () => langSheet.classList.remove('open'));
+    document.getElementById('closeCatalogSheet').addEventListener('click', () => catalogSheet.classList.remove('open'));
+    langSheet.addEventListener('click', (e) => { if (e.target === langSheet) langSheet.classList.remove('open'); });
+    catalogSheet.addEventListener('click', (e) => { if (e.target === catalogSheet) catalogSheet.classList.remove('open'); });
+    langSearch.addEventListener('input', (e) => renderCatalog(e.target.value));
+  </script>
+</body>
+</html>
