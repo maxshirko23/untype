@@ -231,10 +231,10 @@ final class TinyASRNative {
         }
         defer { fnFileFree?(fPtr) }
 
-        let biasTerms = Self.extractBiasTerms(from: dictionary)
+        let biasTerms = DictionaryMatcher.extractBiasTerms(from: dictionary)
         if !biasTerms.isEmpty {
             let terms = biasTerms.joined(separator: ", ")
-            terms.withCString { fnFileSetContext?(fPtr, $0, nil, nil, 3.0) }
+            terms.withCString { fnFileSetContext?(fPtr, $0, nil, nil, 1.6) }
         }
 
         var words: [(text: String, join: Bool)] = []
@@ -278,62 +278,9 @@ final class TinyASRNative {
             }
         }
         let rawText = parts.joined().trimmingCharacters(in: .whitespacesAndNewlines)
-        let text = Self.applyDictionary(rawText, dictionary: dictionary)
+        let text = DictionaryMatcher.apply(rawText, dictionary: dictionary)
         let ms = Int(Date().timeIntervalSince(t0) * 1000)
         return NativeTranscribeResult(text: text, sttMs: ms)
-    }
-
-    private static func extractBiasTerms(from dictionary: [String]) -> [String] {
-        var out: [String] = []
-        for raw in dictionary.prefix(80) {
-            let item = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !item.isEmpty else { continue }
-            if let (_, target) = splitMapping(item) {
-                out.append(target)
-            } else {
-                out.append(item)
-            }
-        }
-        return out
-    }
-
-    private static func splitMapping(_ entry: String) -> (source: String, target: String)? {
-        for sep in ["->", "→", "="] {
-            if let range = entry.range(of: sep) {
-                let lhs = entry[..<range.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
-                let rhs = entry[range.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines)
-                if !lhs.isEmpty && !rhs.isEmpty {
-                    return (lhs, rhs)
-                }
-            }
-        }
-        return nil
-    }
-
-    private static func applyDictionary(_ text: String, dictionary: [String]) -> String {
-        guard !text.isEmpty, !dictionary.isEmpty else { return text }
-        var result = text
-        for raw in dictionary {
-            let item = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !item.isEmpty else { continue }
-            let source: String
-            let target: String
-            if let pair = splitMapping(item) {
-                source = pair.source
-                target = pair.target
-            } else {
-                source = item
-                target = item
-            }
-            let escaped = NSRegularExpression.escapedPattern(for: source)
-            let pattern = "(?i)(?<![\\p{L}\\p{N}])" + escaped + "(?![\\p{L}\\p{N}])"
-            if let regex = try? NSRegularExpression(pattern: pattern, options: []) {
-                let nsRange = NSRange(result.startIndex..<result.endIndex, in: result)
-                let safeReplacement = NSRegularExpression.escapedTemplate(for: target)
-                result = regex.stringByReplacingMatches(in: result, options: [], range: nsRange, withTemplate: safeReplacement)
-            }
-        }
-        return result
     }
 
     private func detectLanguage(samples: [Float]) -> String {
