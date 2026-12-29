@@ -46,6 +46,9 @@ struct ContentView: View {
         colorScheme == .dark ? Color.white.opacity(0.12) : Color.black.opacity(0.10)
     }
 
+    /// iPhone SE / 8: five rows and a status line only just fit, so the rows get a little lower there.
+    private var rowHeight: CGFloat { UIScreen.main.bounds.height < 700 ? 42 : 52 }
+
     private var accentRed: Color {
         Color(red: 0.88, green: 0.21, blue: 0.18)
     }
@@ -175,7 +178,7 @@ struct ContentView: View {
                         }
                     }
                 }
-                .frame(height: 52)
+                .frame(height: rowHeight)
                 .overlay(Rectangle().fill(hairline).frame(height: 1), alignment: .top)
 
                 // Bluetooth / Car audio row
@@ -202,7 +205,7 @@ struct ContentView: View {
                         .buttonStyle(.plain)
                     }
                 }
-                .frame(height: 52)
+                .frame(height: rowHeight)
                 .overlay(Rectangle().fill(hairline).frame(height: 1), alignment: .top)
 
                 // Languages row
@@ -222,7 +225,7 @@ struct ContentView: View {
                                 .foregroundColor(muted)
                         }
                     }
-                    .frame(height: 52)
+                    .frame(height: rowHeight)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -246,7 +249,7 @@ struct ContentView: View {
                                 .foregroundColor(muted)
                         }
                     }
-                    .frame(height: 52)
+                    .frame(height: rowHeight)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -270,7 +273,7 @@ struct ContentView: View {
                                 .foregroundColor(muted)
                         }
                     }
-                    .frame(height: 52)
+                    .frame(height: rowHeight)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

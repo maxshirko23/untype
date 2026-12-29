@@ -124,7 +124,7 @@ enum DictionaryMatcher {
                 let combinedKey = phoneticKey(combinedRaw)
                 guard combinedKey.count >= 3 else { continue }
 
-                if let target = bestMatch(for: combinedKey, entries: entries) {
+                if let target = bestMatch(for: combinedKey, spoken: combinedRaw, entries: entries) {
                     let fullRange = firstRange.lowerBound..<lastRange.upperBound
                     if String(text[fullRange]) != target {
                         replacements.append((range: fullRange, target: target))
@@ -145,18 +145,20 @@ enum DictionaryMatcher {
         return out
     }
 
-    private static func bestMatch(for candidateKey: String, entries: [(target: String, keys: Set<String>)]) -> String? {
+    private static func bestMatch(for candidateKey: String, spoken: String, entries: [(target: String, keys: Set<String>)]) -> String? {
         // 1. Exact phonetic key match
         for entry in entries {
             if entry.keys.contains(candidateKey) {
                 return entry.target
             }
         }
-        // 2. Tight fuzzy match for longer brand/technical words
+        // 2. Tight fuzzy match for longer brand/technical words. Only across alphabets ("телеграмм" -> "Telegram") and from the same
+        // first letter: otherwise ordinary words turn into brands ("motion" -> "Notion", "cloud" -> "Claude", "сигма" -> "Figma").
+        let spokenIsCyrillic = isCyrillic(spoken)
         var bestTarget: String?
         var bestDist = Int.max
-        for entry in entries {
-            for k in entry.keys {
+        for entry in entries where isCyrillic(entry.target) != spokenIsCyrillic {
+            for k in entry.keys where k.first == candidateKey.first {
                 let minLen = min(k.count, candidateKey.count)
                 guard minLen >= 5 else { continue }
                 let maxAllowed = minLen >= 8 ? 2 : 1
@@ -169,6 +171,10 @@ enum DictionaryMatcher {
             }
         }
         return bestTarget
+    }
+
+    private static func isCyrillic(_ s: String) -> Bool {
+        s.unicodeScalars.contains { (0x0400...0x04FF).contains($0.value) }
     }
 
     // MARK: - Phonetic Key Generation (EN / RU / UK -> unified phonetic skeleton)
