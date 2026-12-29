@@ -28,6 +28,10 @@ final class BackgroundVoiceEngine: ObservableObject {
         didSet { UntypeShared.dictionary = dictionary }
     }
 
+    @Published var pauseOnBluetooth: Bool {
+        didSet { UntypeShared.pauseOnBluetooth = pauseOnBluetooth }
+    }
+
     @Published var selectedLanguage: String {
         didSet { UntypeShared.language = selectedLanguage }
     }
@@ -69,6 +73,7 @@ final class BackgroundVoiceEngine: ObservableObject {
         self.selectedLanguage = UntypeShared.language
         self.sessionMinutes = UntypeShared.sessionMinutes
         self.dictionary = UntypeShared.dictionary
+        self.pauseOnBluetooth = UntypeShared.pauseOnBluetooth
         self.history = Self.loadHistory()
         registerDarwinObservers()
         registerAudioInterruptionObserver()
@@ -525,7 +530,20 @@ final class BackgroundVoiceEngine: ObservableObject {
                   let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
                   let reason = AVAudioSession.RouteChangeReason(rawValue: raw),
                   reason == .newDeviceAvailable || reason == .oldDeviceUnavailable else { return }
-            Task { @MainActor in self.rebuildEngineAfterRouteChange() }
+            Task { @MainActor in
+                if reason == .newDeviceAvailable && self.pauseOnBluetooth && self.isSessionActive && !self.isRecording && !self.isProcessing {
+                    let outputs = AVAudioSession.sharedInstance().currentRoute.outputs
+                    let hasBluetoothOrCar = outputs.contains { port in
+                        port.portType == .bluetoothA2DP || port.portType == .bluetoothHFP || port.portType == .bluetoothLE || port.portType == .carAudio
+                    }
+                    if hasBluetoothOrCar {
+                        self.stopSession()
+                        self.statusMessage = NSLocalizedString("Paused for Bluetooth audio. Tap Start session to dictate.", comment: "")
+                        return
+                    }
+                }
+                self.rebuildEngineAfterRouteChange()
+            }
         }
     }
 

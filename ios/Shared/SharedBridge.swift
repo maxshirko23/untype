@@ -21,6 +21,7 @@ enum UntypeShared {
         static let sessionMinutes = "untype.ios.sessionMinutes" // 30 | 120 | 360
         static let history = "untype.ios.history"
         static let dictionary = "untype.ios.dictionary"
+        static let pauseOnBluetooth = "untype.ios.pauseOnBluetooth"
     }
 
     enum Notify {
@@ -84,6 +85,15 @@ enum UntypeShared {
     static var dictionary: [String] {
         get { defaults.stringArray(forKey: Key.dictionary) ?? [] }
         set { defaults.set(newValue, forKey: Key.dictionary) }
+    }
+
+    /// Default: true — pauses background mic session when connecting to car/Bluetooth audio so music stays crisp stereo.
+    static var pauseOnBluetooth: Bool {
+        get {
+            if defaults.object(forKey: Key.pauseOnBluetooth) == nil { return true }
+            return defaults.bool(forKey: Key.pauseOnBluetooth)
+        }
+        set { defaults.set(newValue, forKey: Key.pauseOnBluetooth) }
     }
 
     static func publishTranscribedText(_ text: String) {

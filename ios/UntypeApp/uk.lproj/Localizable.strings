@@ -31,3 +31,7 @@
 "Reconnecting audio…" = "Перепідключення аудіо…";
 "Audio device changed. Tap Start session to continue." = "Аудіопристрій змінився. Натисни «Запустити сесію».";
 "Audio interrupted. Tap Start session to continue." = "Аудіо перервано. Натисни «Запустити сесію».";
+"Bluetooth" = "Bluetooth";
+"Pause" = "Пауза";
+"Keep" = "Тримати";
+"Paused for Bluetooth audio. Tap Start session to dictate." = "Пауза для Bluetooth-аудіо. Натисни «Запустити сесію» для диктування.";

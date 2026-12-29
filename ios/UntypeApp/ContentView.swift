@@ -178,6 +178,33 @@ struct ContentView: View {
                 .frame(height: 52)
                 .overlay(Rectangle().fill(hairline).frame(height: 1), alignment: .top)
 
+                // Bluetooth / Car audio row
+                HStack {
+                    Text("Bluetooth")
+                        .font(.system(size: 16, weight: .regular))
+                        .tracking(-0.3)
+                        .foregroundColor(ink)
+                    Spacer()
+                    HStack(spacing: 16) {
+                        Button { engine.pauseOnBluetooth = true } label: {
+                            Text("Pause")
+                                .font(.system(size: 15, weight: engine.pauseOnBluetooth ? .medium : .regular))
+                                .foregroundColor(engine.pauseOnBluetooth ? ink : muted)
+                                .underline(engine.pauseOnBluetooth)
+                        }
+                        .buttonStyle(.plain)
+                        Button { engine.pauseOnBluetooth = false } label: {
+                            Text("Keep")
+                                .font(.system(size: 15, weight: !engine.pauseOnBluetooth ? .medium : .regular))
+                                .foregroundColor(!engine.pauseOnBluetooth ? ink : muted)
+                                .underline(!engine.pauseOnBluetooth)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .frame(height: 52)
+                .overlay(Rectangle().fill(hairline).frame(height: 1), alignment: .top)
+
                 // Languages row
                 Button { screen = .languages } label: {
                     HStack {

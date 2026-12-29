@@ -31,3 +31,7 @@
 "Reconnecting audio…" = "Reconnecting audio…";
 "Audio device changed. Tap Start session to continue." = "Audio device changed. Tap Start session to continue.";
 "Audio interrupted. Tap Start session to continue." = "Audio interrupted. Tap Start session to continue.";
+"Bluetooth" = "Bluetooth";
+"Pause" = "Pause";
+"Keep" = "Keep";
+"Paused for Bluetooth audio. Tap Start session to dictate." = "Paused for Bluetooth audio. Tap Start session to dictate.";
