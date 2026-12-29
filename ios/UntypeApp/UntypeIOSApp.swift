@@ -13,8 +13,6 @@ struct UntypeIOSApp: App {
                     let host = url.host?.lowercased() ?? ""
                     if host == "activate" {
                         engine.activateSession(autoStartRecording: false)
-                    } else if host == "dictate" {
-                        engine.activateSession(autoStartRecording: true)
                     }
                 }
         }

@@ -2,7 +2,7 @@ import UIKit
 
 final class KeyboardViewController: UIInputViewController {
     private enum LayoutMode {
-        case en, ru, uk, numbers
+        case en, ru, uk, numbers, symbols
     }
 
     private var heightConstraint: NSLayoutConstraint?
@@ -24,16 +24,25 @@ final class KeyboardViewController: UIInputViewController {
     private var layoutMode: LayoutMode = .en
     private var lastAlphaMode: LayoutMode = .en
     private var isShifted: Bool = true
-    private var isCompactMode: Bool = false
+    private var isCompactMode: Bool = UserDefaults.standard.bool(forKey: "untype.compact")   // the keyboard's own storage, no Full Access needed
+    private var isLetters: Bool { layoutMode != .numbers && layoutMode != .symbols }
 
     private var consumedChunkIDs: Set<String> = []
     private var observersRegistered = false
+    private var isOnScreen = false
+    private var keysBottom: NSLayoutConstraint?
     private var pollTimer: Timer?
     private var deleteRepeatTimer: Timer?
     private var hintHideWorkItem: DispatchWorkItem?
 
     private let impactLight = UIImpactFeedbackGenerator(style: .light)
     private let impactMedium = UIImpactFeedbackGenerator(style: .medium)
+
+    /// Ours is on the bar: tells iOS not to add its own microphone.
+    override var hasDictationKey: Bool {
+        get { true }
+        set { }
+    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -44,12 +53,14 @@ final class KeyboardViewController: UIInputViewController {
         setupHeight()
         setupUI()
         rebuildKeys()
+        updateHeight()
         registerDarwinObservers()
         refreshDictationState()
     }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        isOnScreen = true
         refreshDictationState()
         consumeTranscribedTextIfNeeded()
         startPollTimer()
@@ -57,6 +68,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        isOnScreen = false
         pollTimer?.invalidate()
         pollTimer = nil
         stopDeleteRepeat()
@@ -88,6 +100,8 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func updateHeight() {
+        // Hidden keys still take part in Auto Layout: untie them, or the compact bar can't get down to 66 pt.
+        keysBottom?.isActive = !isCompactMode
         heightConstraint?.constant = isCompactMode ? 66 : 264
         keysStack.isHidden = isCompactMode
         langButton.isHidden = isCompactMode
@@ -120,7 +134,7 @@ final class KeyboardViewController: UIInputViewController {
         compactGlobeButton.translatesAutoresizingMaskIntoConstraints = false
         let globeCfg = UIImage.SymbolConfiguration(pointSize: 18, weight: .regular)
         compactGlobeButton.setImage(UIImage(systemName: "globe", withConfiguration: globeCfg), for: .normal)
-        compactGlobeButton.accessibilityLabel = "Следующая клавиатура"
+        compactGlobeButton.accessibilityLabel = NSLocalizedString("Next keyboard", comment: "")
         compactGlobeButton.isHidden = true
         compactGlobeButton.addTarget(self, action: #selector(handleInputModeList(from:with:)), for: .allTouchEvents)
         topBar.addSubview(compactGlobeButton)
@@ -168,7 +182,7 @@ final class KeyboardViewController: UIInputViewController {
         modeToggleButton.translatesAutoresizingMaskIntoConstraints = false
         let toggleCfg = UIImage.SymbolConfiguration(pointSize: 15, weight: .medium)
         modeToggleButton.setImage(UIImage(systemName: "chevron.down", withConfiguration: toggleCfg), for: .normal)
-        modeToggleButton.accessibilityLabel = "Компактный режим"
+        modeToggleButton.accessibilityLabel = NSLocalizedString("Compact mode", comment: "")
         modeToggleButton.addTarget(self, action: #selector(handleModeToggle), for: .touchUpInside)
         topBar.addSubview(modeToggleButton)
 
@@ -179,6 +193,8 @@ final class KeyboardViewController: UIInputViewController {
         keysStack.spacing = 8
         view.addSubview(keysStack)
 
+        let keysBottom = keysStack.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -6)
+        self.keysBottom = keysBottom
         NSLayoutConstraint.activate([
             topBar.topAnchor.constraint(equalTo: view.topAnchor, constant: 8),
             topBar.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 8),
@@ -220,7 +236,7 @@ final class KeyboardViewController: UIInputViewController {
             keysStack.topAnchor.constraint(equalTo: topBar.bottomAnchor, constant: 8),
             keysStack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 4),
             keysStack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -4),
-            keysStack.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -6)
+            keysBottom
         ])
 
         applyTheme()
@@ -243,7 +259,7 @@ final class KeyboardViewController: UIInputViewController {
         case .en: langButton.setTitle("EN", for: .normal)
         case .ru: langButton.setTitle("RU", for: .normal)
         case .uk: langButton.setTitle("UK", for: .normal)
-        case .numbers: langButton.setTitle("EN", for: .normal)
+        case .numbers, .symbols: langButton.setTitle("EN", for: .normal)
         }
     }
 
@@ -259,13 +275,13 @@ final class KeyboardViewController: UIInputViewController {
             ]
         case .ru:
             return [
-                ["й","ц","у","к","е","н","г","ш","щ","з","х"],
-                ["ф","ы","в","а","п","р","о","л","д","ж","э"],
+                ["й","ц","у","к","е","н","г","ш","щ","з","х","ъ"],
+                ["ф","ы","в","а","п","р","о","л","д","ж","э","ё"],
                 ["SHIFT","я","ч","с","м","и","т","ь","б","ю","DEL"]
             ]
         case .uk:
             return [
-                ["й","ц","у","к","е","н","г","ш","щ","з","х"],
+                ["й","ц","у","к","е","н","г","ш","щ","з","х","ґ"],
                 ["ф","і","в","а","п","р","о","л","д","ж","є"],
                 ["SHIFT","я","ч","с","м","и","т","ь","б","ю","ї","DEL"]
             ]
@@ -273,7 +289,13 @@ final class KeyboardViewController: UIInputViewController {
             return [
                 ["1","2","3","4","5","6","7","8","9","0"],
                 ["-","/",":",";","(",")","$","&","@","\""],
-                ["#",".",",","?","!","'","—","_","DEL"]
+                ["SYM",".",",","?","!","'","—","DEL"]
+            ]
+        case .symbols:
+            return [
+                ["[","]","{","}","#","%","^","*","+","="],
+                ["_","\\","|","~","<",">","€","₴","«","»"],
+                ["SYM",".",",","?","!","'","…","DEL"]
             ]
         }
     }
@@ -294,11 +316,19 @@ final class KeyboardViewController: UIInputViewController {
             let rowStack = UIStackView()
             rowStack.axis = .horizontal
             rowStack.spacing = 4
-            rowStack.distribution = .fillProportionally
+            rowStack.distribution = .fill
 
+            // Letters are all the same width, modifiers a little wider.
+            var firstChar: UIButton?
             for token in row {
                 let btn = makeKeyButton(token: token, keyBg: keyBg, modBg: modBg, keyFg: keyFg)
                 rowStack.addArrangedSubview(btn)
+                guard !["SHIFT", "SYM", "DEL"].contains(token) else { continue }
+                if let first = firstChar {
+                    btn.widthAnchor.constraint(equalTo: first.widthAnchor).isActive = true
+                } else {
+                    firstChar = btn
+                }
             }
             keysStack.addArrangedSubview(rowStack)
         }
@@ -309,7 +339,7 @@ final class KeyboardViewController: UIInputViewController {
         bottomRow.spacing = 5
         bottomRow.distribution = .fill
 
-        let numBtn = makeSystemKey(title: layoutMode == .numbers ? "ABC" : "123", bg: modBg, fg: keyFg)
+        let numBtn = makeSystemKey(title: isLetters ? "123" : "ABC", bg: modBg, fg: keyFg)
         numBtn.addTarget(self, action: #selector(handleToggleNumbers), for: .touchUpInside)
 
         let globeBtn = makeSystemKey(title: nil, bg: modBg, fg: keyFg)
@@ -355,16 +385,23 @@ final class KeyboardViewController: UIInputViewController {
             let imgName = isShifted ? "shift.fill" : "shift"
             btn.setImage(UIImage(systemName: imgName, withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .medium)), for: .normal)
             btn.addTarget(self, action: #selector(handleShiftKey), for: .touchUpInside)
-            btn.widthAnchor.constraint(greaterThanOrEqualToConstant: 36).isActive = true
+            btn.widthAnchor.constraint(equalToConstant: layoutMode == .en ? 46 : 38).isActive = true
+        } else if token == "SYM" {
+            btn.backgroundColor = modBg
+            btn.setTitle(layoutMode == .symbols ? "123" : "#+=", for: .normal)
+            btn.setTitleColor(keyFg, for: .normal)
+            btn.titleLabel?.font = UIFont.systemFont(ofSize: 14, weight: .medium)
+            btn.addTarget(self, action: #selector(handleToggleSymbols), for: .touchUpInside)
+            btn.widthAnchor.constraint(equalToConstant: 46).isActive = true
         } else if token == "DEL" {
             btn.backgroundColor = modBg
             btn.tintColor = keyFg
             btn.setImage(UIImage(systemName: "delete.left", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .medium)), for: .normal)
             btn.addTarget(self, action: #selector(handleDeleteDown), for: .touchDown)
             btn.addTarget(self, action: #selector(handleDeleteUp), for: [.touchUpInside, .touchUpOutside, .touchCancel])
-            btn.widthAnchor.constraint(greaterThanOrEqualToConstant: 36).isActive = true
+            btn.widthAnchor.constraint(equalToConstant: isLetters && layoutMode != .en ? 38 : 46).isActive = true
         } else {
-            let display = (isShifted && layoutMode != .numbers) ? token.uppercased() : token
+            let display = (isShifted && isLetters) ? token.uppercased() : token
             btn.backgroundColor = keyBg
             btn.setTitle(display, for: .normal)
             btn.setTitleColor(keyFg, for: .normal)
@@ -395,7 +432,7 @@ final class KeyboardViewController: UIInputViewController {
         guard let ch = sender.title(for: .normal) else { return }
         impactLight.impactOccurred()
         textDocumentProxy.insertText(ch)
-        if isShifted && layoutMode != .numbers {
+        if isShifted && isLetters {
             isShifted = false
             rebuildKeys()
         }
@@ -411,8 +448,11 @@ final class KeyboardViewController: UIInputViewController {
         impactLight.impactOccurred()
         textDocumentProxy.deleteBackward()
         stopDeleteRepeat()
-        deleteRepeatTimer = Timer.scheduledTimer(withTimeInterval: 0.11, repeats: true) { [weak self] _ in
-            self?.textDocumentProxy.deleteBackward()
+        // Repeat only when the key is held: an ordinary tap can last longer than 0.11 s.
+        deleteRepeatTimer = Timer.scheduledTimer(withTimeInterval: 0.45, repeats: false) { [weak self] _ in
+            self?.deleteRepeatTimer = Timer.scheduledTimer(withTimeInterval: 0.09, repeats: true) { [weak self] _ in
+                self?.textDocumentProxy.deleteBackward()
+            }
         }
     }
 
@@ -433,7 +473,7 @@ final class KeyboardViewController: UIInputViewController {
     @objc private func handleReturnKey() {
         impactLight.impactOccurred()
         textDocumentProxy.insertText("\n")
-        if layoutMode != .numbers {
+        if isLetters {
             isShifted = true
             rebuildKeys()
         }
@@ -441,7 +481,7 @@ final class KeyboardViewController: UIInputViewController {
 
     @objc private func handleToggleNumbers() {
         impactLight.impactOccurred()
-        if layoutMode == .numbers {
+        if !isLetters {
             layoutMode = lastAlphaMode
         } else {
             lastAlphaMode = layoutMode
@@ -450,12 +490,18 @@ final class KeyboardViewController: UIInputViewController {
         rebuildKeys()
     }
 
+    @objc private func handleToggleSymbols() {
+        impactLight.impactOccurred()
+        layoutMode = layoutMode == .symbols ? .numbers : .symbols
+        rebuildKeys()
+    }
+
     @objc private func handleLangSwitch() {
         impactLight.impactOccurred()
         switch lastAlphaMode {
         case .en: lastAlphaMode = .ru
         case .ru: lastAlphaMode = .uk
-        case .uk, .numbers: lastAlphaMode = .en
+        case .uk, .numbers, .symbols: lastAlphaMode = .en
         }
         layoutMode = lastAlphaMode
         updateLangLabel()
@@ -465,6 +511,7 @@ final class KeyboardViewController: UIInputViewController {
     @objc private func handleModeToggle() {
         impactLight.impactOccurred()
         isCompactMode.toggle()
+        UserDefaults.standard.set(isCompactMode, forKey: "untype.compact")
         updateHeight()
     }
 
@@ -489,12 +536,12 @@ final class KeyboardViewController: UIInputViewController {
 
         // Never call openURL from Keyboard Extension (Apple Guideline 4.4.1)
         if !hasFullAccess {
-            showHint("Включи «Полный доступ» для диктовки")
+            showHint(NSLocalizedString("Turn on Full Access to dictate", comment: ""))
             return
         }
 
         if !UntypeShared.isBackgroundSessionAlive {
-            showHint("Открой Un—Type и запусти сессию")
+            showHint(NSLocalizedString("Open Un—Type and start a session", comment: ""))
             return
         }
 
@@ -532,6 +579,7 @@ final class KeyboardViewController: UIInputViewController {
         pollTimer?.invalidate()
         pollTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
             self?.refreshDictationState()
+            self?.consumeTranscribedTextIfNeeded()      // in case a notification came before the text was readable
         }
     }
 
@@ -601,8 +649,11 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func consumeTranscribedTextIfNeeded() {
-        guard hasFullAccess else { return }
-        let chunks = UntypeShared.drainPendingChunks()
+        // An old hidden copy of the keyboard also gets the notification: it must not take the text.
+        guard hasFullAccess, isOnScreen else { return }
+        // While dictation is still going, everything belongs here (the phone may have been locked meanwhile); later only fresh text.
+        let isLive = ["recording", "processing"].contains(UntypeShared.phase)
+        let chunks = UntypeShared.drainPendingChunks(maxAgeSec: isLive ? .infinity : 15)
         guard !chunks.isEmpty else { return }
 
         for chunk in chunks {

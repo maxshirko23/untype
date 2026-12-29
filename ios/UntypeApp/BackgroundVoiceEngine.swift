@@ -50,12 +50,16 @@ final class BackgroundVoiceEngine: ObservableObject {
     nonisolated(unsafe) private var capturingAudio: Bool = false
     nonisolated(unsafe) private var lastLevelSentAt: CFTimeInterval = 0
     nonisolated(unsafe) private var silenceDurationSec: Double = 0
+    nonisolated(unsafe) private var flushedChunks: [[Float]] = []      // cut on pauses, waiting for the main actor
 
     // Streaming chunk state (allows 40+ min / unlimited dictation with <2 MB RAM)
     private var inFlightChunks: Int = 0
     private var pendingFinalize: Bool = false
     private var currentUtteranceParts: [String] = []
     private var currentUtteranceMs: Int = 0
+    private var lastTranscription: Task<Void, Never>?                  // chunks are transcribed strictly in order
+    private var lastSpeechAt = Date()
+    private static let silenceLimit: TimeInterval = 180                // a forgotten recording stops by itself
 
     private var heartbeatTimer: Timer?
     private var observersRegistered = false
@@ -68,6 +72,7 @@ final class BackgroundVoiceEngine: ObservableObject {
         registerDarwinObservers()
         registerAudioInterruptionObserver()
         registerRouteChangeObserver()
+        registerEngineConfigurationObserver()
         Task { await preloadModel() }
     }
 
@@ -97,7 +102,7 @@ final class BackgroundVoiceEngine: ObservableObject {
             Task { @MainActor in
                 guard let self = self else { return }
                 guard granted else {
-                    self.statusMessage = "Нет доступа к микрофону"
+                    self.statusMessage = NSLocalizedString("No microphone access", comment: "")
                     UntypeShared.phase = "error"
                     return
                 }
@@ -134,38 +139,45 @@ final class BackgroundVoiceEngine: ObservableObject {
         updateRemainingText()
     }
 
+    private func startEngine() throws {
+        let session = AVAudioSession.sharedInstance()
+        try session.setCategory(
+            .playAndRecord,
+            mode: .default,
+            options: [.mixWithOthers, .defaultToSpeaker, .allowBluetoothA2DP]
+        )
+        // Always prefer the iPhone's built-in microphone (never car Bluetooth HFP mic)
+        if let builtInMic = session.availableInputs?.first(where: { $0.portType == .builtInMic }) {
+            try? session.setPreferredInput(builtInMic)
+        }
+        try session.setActive(true)
+
+        if audioEngine == nil {
+            let engine = AVAudioEngine()
+            let input = engine.inputNode
+            let inputFormat = input.outputFormat(forBus: 0)
+            guard inputFormat.sampleRate > 0, inputFormat.channelCount > 0 else {
+                throw NSError(domain: "UntypeAudio", code: 1, userInfo: [NSLocalizedDescriptionKey: NSLocalizedString("No microphone access", comment: "")])
+            }
+            let conv = AVAudioConverter(from: inputFormat, to: targetFormat)
+            self.converter = conv
+
+            input.removeTap(onBus: 0)
+            input.installTap(onBus: 0, bufferSize: 1024, format: inputFormat) { [weak self] buffer, _ in
+                self?.processInputBuffer(buffer)
+            }
+
+            engine.prepare()
+            try engine.start()
+            self.audioEngine = engine
+        } else if audioEngine?.isRunning == false {
+            try audioEngine?.start()
+        }
+    }
+
     private func startBackgroundAudioEngine() {
         do {
-            let session = AVAudioSession.sharedInstance()
-            try session.setCategory(
-                .playAndRecord,
-                mode: .default,
-                options: [.mixWithOthers, .defaultToSpeaker, .allowBluetoothA2DP]
-            )
-            // Always prefer the iPhone's built-in microphone (never car Bluetooth HFP mic)
-            if let builtInMic = session.availableInputs?.first(where: { $0.portType == .builtInMic }) {
-                try? session.setPreferredInput(builtInMic)
-            }
-            try session.setActive(true)
-
-            if audioEngine == nil {
-                let engine = AVAudioEngine()
-                let input = engine.inputNode
-                let inputFormat = input.outputFormat(forBus: 0)
-                let conv = AVAudioConverter(from: inputFormat, to: targetFormat)
-                self.converter = conv
-
-                input.removeTap(onBus: 0)
-                input.installTap(onBus: 0, bufferSize: 1024, format: inputFormat) { [weak self] buffer, _ in
-                    self?.processInputBuffer(buffer)
-                }
-
-                engine.prepare()
-                try engine.start()
-                self.audioEngine = engine
-            } else if audioEngine?.isRunning == false {
-                try audioEngine?.start()
-            }
+            try startEngine()
 
             isSessionActive = true
             statusMessage = ""
@@ -177,13 +189,14 @@ final class BackgroundVoiceEngine: ObservableObject {
                 Task { await preloadModel() }
             }
         } catch {
-            statusMessage = "Ошибка аудио: \(error.localizedDescription)"
+            statusMessage = String(format: NSLocalizedString("Audio error: %@", comment: ""), error.localizedDescription)
             UntypeShared.phase = "error"
         }
     }
 
     private func stopAudioEngine() {
         sampleLock.lock()
+        flushedChunks.removeAll()
         capturingAudio = false
         recordedSamples.removeAll(keepingCapacity: false)
         silenceDurationSec = 0
@@ -203,6 +216,9 @@ final class BackgroundVoiceEngine: ObservableObject {
             Task { @MainActor in
                 guard let self = self, self.isSessionActive else { return }
                 guard let until = self.sessionAliveUntil else { return }
+                if self.isRecording && Date().timeIntervalSince(self.lastSpeechAt) > Self.silenceLimit {
+                    self.stopRecordingAndTranscribe()
+                }
                 if Date() >= until && !self.isRecording && !self.isProcessing && self.inFlightChunks == 0 {
                     self.stopSession()
                     return
@@ -222,9 +238,9 @@ final class BackgroundVoiceEngine: ObservableObject {
         let h = sec / 3600
         let m = (sec % 3600) / 60
         if h > 0 {
-            remainingText = "\(h)ч \(m)м"
+            remainingText = String(format: NSLocalizedString("%dh %dm", comment: ""), h, m)
         } else {
-            remainingText = "\(max(1, m))м"
+            remainingText = String(format: NSLocalizedString("%dm", comment: ""), max(1, m))
         }
     }
 
@@ -237,11 +253,13 @@ final class BackgroundVoiceEngine: ObservableObject {
         }
         guard !isRecording, !isProcessing else { return }
 
-        if audioEngine?.isRunning == false {
-            try? audioEngine?.start()
+        if audioEngine?.isRunning != true {
+            // Never show a red key over a dead microphone (after a call, for example).
+            do { try restartEngine() } catch { endSession(with: error); return }
         }
 
         sampleLock.lock()
+        flushedChunks.removeAll()
         recordedSamples.removeAll(keepingCapacity: true)
         recordedSamples.reserveCapacity(16000 * 26)
         silenceDurationSec = 0
@@ -251,6 +269,7 @@ final class BackgroundVoiceEngine: ObservableObject {
         pendingFinalize = false
         currentUtteranceParts.removeAll()
         currentUtteranceMs = 0
+        lastSpeechAt = Date()
 
         extendSessionDeadline()
         isRecording = true
@@ -260,6 +279,7 @@ final class BackgroundVoiceEngine: ObservableObject {
 
     func cancelRecording() {
         sampleLock.lock()
+        flushedChunks.removeAll()
         capturingAudio = false
         recordedSamples.removeAll(keepingCapacity: false)
         silenceDurationSec = 0
@@ -280,6 +300,8 @@ final class BackgroundVoiceEngine: ObservableObject {
         sampleLock.lock()
         capturingAudio = false
         let tailSamples = recordedSamples
+        let waiting = flushedChunks
+        flushedChunks.removeAll()
         recordedSamples.removeAll(keepingCapacity: false)
         silenceDurationSec = 0
         sampleLock.unlock()
@@ -287,6 +309,7 @@ final class BackgroundVoiceEngine: ObservableObject {
         isRecording = false
         audioLevel = 0
         pendingFinalize = true
+        for chunk in waiting { enqueueChunkForTranscription(samples: chunk, isFinal: false) }
 
         if tailSamples.count >= 2400 {
             isProcessing = true
@@ -302,11 +325,12 @@ final class BackgroundVoiceEngine: ObservableObject {
 
     private func enqueueChunkForTranscription(samples: [Float], isFinal: Bool) {
         inFlightChunks += 1
-        extendSessionDeadline()
         let lang = selectedLanguage
         let dict = dictionary
 
-        Task {
+        let previous = lastTranscription
+        lastTranscription = Task {
+            await previous?.value
             do {
                 let result = try await TinyASRBridge.shared.transcribe(samples: samples, language: lang, dictionary: dict)
                 await MainActor.run {
@@ -314,6 +338,8 @@ final class BackgroundVoiceEngine: ObservableObject {
                     if !result.text.isEmpty {
                         self.currentUtteranceParts.append(result.text)
                         self.currentUtteranceMs += result.sttMs
+                        self.lastSpeechAt = Date()
+                        if self.isSessionActive { self.extendSessionDeadline() }      // silence must not keep the session alive
                         UntypeShared.publishTranscribedText(result.text)
                     }
                     if (isFinal || self.pendingFinalize) && self.inFlightChunks == 0 && !self.isRecording {
@@ -330,6 +356,14 @@ final class BackgroundVoiceEngine: ObservableObject {
                 }
             }
         }
+    }
+
+    private func sendFlushedChunks() {
+        sampleLock.lock()
+        let waiting = flushedChunks
+        flushedChunks.removeAll()
+        sampleLock.unlock()
+        for chunk in waiting { enqueueChunkForTranscription(samples: chunk, isFinal: false) }
     }
 
     private func finishUtterance() {
@@ -382,7 +416,7 @@ final class BackgroundVoiceEngine: ObservableObject {
         let norm = min(1.0, max(0.0, rms * 9.0))
         let bufDurSec = Double(pcmFloats.count) / 16000.0
 
-        var chunkToFlush: [Float]? = nil
+        var didFlush = false
 
         sampleLock.lock()
         if capturingAudio {
@@ -400,7 +434,8 @@ final class BackgroundVoiceEngine: ObservableObject {
                 (durSec >= 25.0)
 
             if shouldFlush {
-                chunkToFlush = recordedSamples
+                flushedChunks.append(recordedSamples)
+                didFlush = true
                 recordedSamples.removeAll(keepingCapacity: true)
                 silenceDurationSec = 0
             }
@@ -410,10 +445,8 @@ final class BackgroundVoiceEngine: ObservableObject {
         if shouldSendLevel { lastLevelSentAt = now }
         sampleLock.unlock()
 
-        if let chunk = chunkToFlush {
-            Task { @MainActor [weak self] in
-                self?.enqueueChunkForTranscription(samples: chunk, isFinal: false)
-            }
+        if didFlush {
+            Task { @MainActor [weak self] in self?.sendFlushedChunks() }
         }
 
         if shouldSendLevel {
@@ -472,8 +505,7 @@ final class BackgroundVoiceEngine: ObservableObject {
                         self.stopRecordingAndTranscribe()
                     }
                 } else if type == .ended && self.isSessionActive {
-                    try? AVAudioSession.sharedInstance().setActive(true)
-                    try? self.audioEngine?.start()
+                    try? self.restartEngine()      // if it fails, startRecording() tries again and reports
                 }
             }
         }
@@ -484,19 +516,46 @@ final class BackgroundVoiceEngine: ObservableObject {
             forName: AVAudioSession.routeChangeNotification,
             object: AVAudioSession.sharedInstance(),
             queue: .main
-        ) { [weak self] _ in
+        ) { [weak self] note in
+            // Only real devices coming and going: our own setCategory / setPreferredInput also post this notification.
+            guard let self = self,
+                  let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
+                  let reason = AVAudioSession.RouteChangeReason(rawValue: raw),
+                  reason == .newDeviceAvailable || reason == .oldDeviceUnavailable else { return }
+            Task { @MainActor in self.rebuildEngineAfterRouteChange() }
+        }
+    }
+
+    /// Back to the iPhone's own microphone after Bluetooth / CarPlay / headphones; speech recorded so far is kept.
+    private func rebuildEngineAfterRouteChange() {
+        guard isSessionActive else { return }
+        do { try restartEngine() } catch { endSession(with: error) }
+    }
+
+    /// iOS stops the engine by itself when the audio hardware changes: bring it back, or the app gets suspended.
+    private func registerEngineConfigurationObserver() {
+        NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil, queue: .main) { [weak self] _ in
             guard let self = self else { return }
             Task { @MainActor in
-                guard self.isSessionActive else { return }
-                let wasRecording = self.isRecording
-                // Re-anchor to iPhone's built-in mic and rebuild engine cleanly on Bluetooth/CarPlay route changes
-                self.stopAudioEngine()
-                self.startBackgroundAudioEngine()
-                if wasRecording {
-                    self.startRecording()
-                }
+                guard self.isSessionActive, self.audioEngine?.isRunning != true else { return }
+                self.rebuildEngineAfterRouteChange()
             }
         }
+    }
+
+    private func restartEngine() throws {
+        if let engine = audioEngine {
+            engine.inputNode.removeTap(onBus: 0)
+            engine.stop()
+        }
+        audioEngine = nil
+        converter = nil
+        try startEngine()
+    }
+
+    private func endSession(with error: Error) {
+        stopSession()
+        statusMessage = String(format: NSLocalizedString("Audio error: %@", comment: ""), error.localizedDescription)
     }
 
     // MARK: - History

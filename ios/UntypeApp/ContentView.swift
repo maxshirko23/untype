@@ -8,12 +8,6 @@ private enum ActiveScreen {
     case history
 }
 
-private struct CatalogLanguage: Identifiable {
-    let id: String
-    let name: String
-    let sizeMB: Int
-}
-
 struct ContentView: View {
     @EnvironmentObject private var engine: BackgroundVoiceEngine
     @Environment(\.colorScheme) private var colorScheme
@@ -21,8 +15,6 @@ struct ContentView: View {
     @State private var screen: ActiveScreen = .main
     @State private var copiedID: UUID?
     @State private var newWord: String = ""
-    @State private var downloadedLangs: Set<String> = Set(UntypeShared.defaults.stringArray(forKey: "untype.ios.extraLangs") ?? [])
-    @State private var downloadingLang: String?
 
     private let sessionOptions: [(label: String, mins: Int)] = [
         ("30m", 30),
@@ -30,15 +22,12 @@ struct ContentView: View {
         ("6h", 360)
     ]
 
-    private let catalogLanguages: [CatalogLanguage] = [
-        CatalogLanguage(id: "de", name: "Deutsch", sizeMB: 35),
-        CatalogLanguage(id: "es", name: "Español", sizeMB: 34),
-        CatalogLanguage(id: "fr", name: "Français", sizeMB: 36),
-        CatalogLanguage(id: "pl", name: "Polski", sizeMB: 32),
-        CatalogLanguage(id: "it", name: "Italiano", sizeMB: 33),
-        CatalogLanguage(id: "pt", name: "Português", sizeMB: 34),
-        CatalogLanguage(id: "nl", name: "Nederlands", sizeMB: 33),
-        CatalogLanguage(id: "tr", name: "Türkçe", sizeMB: 34)
+    /// Everything here ships inside the app and works offline.
+    private let languages: [(code: String, name: String, note: String)] = [
+        ("auto", "Auto", "EN · RU · UK"),
+        ("en", "English", ""),
+        ("ru", "Русский", ""),
+        ("uk", "Українська", "")
     ]
 
     private var bg: Color {
@@ -106,7 +95,13 @@ struct ContentView: View {
                     .tracking(0.8)
                     .foregroundColor(engine.isSessionActive ? accentRed : muted)
 
-                Text(engine.isSessionActive ? (engine.remainingText.isEmpty ? "ACTIVE" : engine.remainingText) : "Ready")
+                Group {
+                    if engine.isSessionActive, let until = engine.sessionAliveUntil {
+                        Text(until, style: .timer)      // 29:42, counts by itself
+                    } else {
+                        Text("Ready")
+                    }
+                }
                     .font(.system(size: 58, weight: .regular))
                     .tracking(-2.2)
                     .foregroundColor(ink)
@@ -170,7 +165,7 @@ struct ContentView: View {
                             Button {
                                 engine.sessionMinutes = item.mins
                             } label: {
-                                Text(item.label)
+                                Text(LocalizedStringKey(item.label))
                                     .font(.system(size: 15, weight: on ? .medium : .regular))
                                     .foregroundColor(on ? ink : muted)
                                     .underline(on)
@@ -182,7 +177,7 @@ struct ContentView: View {
                 .frame(height: 52)
                 .overlay(Rectangle().fill(hairline).frame(height: 1), alignment: .top)
 
-                // Languages row (+ Add)
+                // Languages row
                 Button { screen = .languages } label: {
                     HStack {
                         Text("Languages")
@@ -191,7 +186,7 @@ struct ContentView: View {
                             .foregroundColor(ink)
                         Spacer()
                         HStack(spacing: 6) {
-                            Text(downloadedLangs.isEmpty ? "+ Add" : "+\(downloadedLangs.count) · Add")
+                            Text(engine.selectedLanguage == "auto" ? "Auto" : LocalizedStringKey(engine.selectedLanguage.uppercased()))
                                 .font(.system(size: 15))
                                 .foregroundColor(muted)
                             Image(systemName: "chevron.right")
@@ -288,11 +283,11 @@ struct ContentView: View {
         }
     }
 
-    // MARK: - 02. Languages Screen (+ Add)
+    // MARK: - 02. Languages Screen
 
     private var languagesScreen: some View {
         VStack(alignment: .leading, spacing: 0) {
-            navHeader(title: "Languages", badge: engine.selectedLanguage.uppercased())
+            navHeader(title: "Languages", badge: "")
             Rectangle().fill(hairline).frame(height: 1)
 
             ScrollView(showsIndicators: false) {
@@ -304,89 +299,32 @@ struct ContentView: View {
                         .padding(.top, 18)
                         .padding(.bottom, 8)
 
-                    HStack {
-                        HStack(spacing: 8) {
-                            Text("Auto")
-                                .font(.system(size: 16, weight: .medium))
-                                .foregroundColor(ink)
-                            Text("EN · RU · UK")
-                                .font(.system(size: 13))
-                                .foregroundColor(muted)
-                        }
-                        Spacer()
-                        Text("Active")
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundColor(muted)
-                    }
-                    .frame(height: 50)
-                    .overlay(Rectangle().fill(hairline).frame(height: 1), alignment: .top)
-
-                    Text("ADD LANGUAGE")
-                        .font(.system(size: 11, weight: .regular))
-                        .tracking(0.8)
-                        .foregroundColor(muted)
-                        .padding(.top, 22)
-                        .padding(.bottom, 8)
-
-                    ForEach(catalogLanguages) { lang in
-                        let installed = downloadedLangs.contains(lang.id)
-                        let busy = downloadingLang == lang.id
-                        HStack {
+                    ForEach(languages, id: \.code) { lang in
+                        let on = engine.selectedLanguage == lang.code
+                        Button { engine.selectedLanguage = lang.code } label: {
                             HStack(spacing: 8) {
-                                Text(lang.name)
-                                    .font(.system(size: 16, weight: .regular))
+                                Text(LocalizedStringKey(lang.name))
+                                    .font(.system(size: 16, weight: on ? .medium : .regular))
                                     .tracking(-0.3)
                                     .foregroundColor(ink)
-                                Text("\(lang.sizeMB) MB")
-                                    .font(.system(size: 12))
+                                Text(lang.note)
+                                    .font(.system(size: 13))
                                     .foregroundColor(muted)
-                            }
-                            Spacer()
-                            if installed {
-                                Button {
-                                    downloadedLangs.remove(lang.id)
-                                    UntypeShared.defaults.set(Array(downloadedLangs), forKey: "untype.ios.extraLangs")
-                                } label: {
-                                    Text("Added")
+                                Spacer()
+                                if on {
+                                    Text("Active")
                                         .font(.system(size: 13, weight: .medium))
                                         .foregroundColor(muted)
                                 }
-                                .buttonStyle(.plain)
-                            } else if busy {
-                                ProgressView()
-                                    .scaleEffect(0.8)
-                            } else {
-                                Button {
-                                    downloadLanguagePack(lang)
-                                } label: {
-                                    Text("Add")
-                                        .font(.system(size: 13, weight: .medium))
-                                        .foregroundColor(ink)
-                                        .padding(.horizontal, 12)
-                                        .padding(.vertical, 6)
-                                        .overlay(
-                                            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                                .stroke(hairline, lineWidth: 1)
-                                        )
-                                }
-                                .buttonStyle(.plain)
                             }
+                            .frame(height: 52)
+                            .contentShape(Rectangle())
                         }
-                        .frame(height: 52)
+                        .buttonStyle(.plain)
                         .overlay(Rectangle().fill(hairline).frame(height: 1), alignment: .top)
                     }
                 }
             }
-        }
-    }
-
-    private func downloadLanguagePack(_ lang: CatalogLanguage) {
-        downloadingLang = lang.id
-        // Language pack download hook (marks language active once cached)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-            downloadedLangs.insert(lang.id)
-            UntypeShared.defaults.set(Array(downloadedLangs), forKey: "untype.ios.extraLangs")
-            downloadingLang = nil
         }
     }
 
@@ -518,7 +456,7 @@ struct ContentView: View {
                 HStack(spacing: 6) {
                     Image(systemName: "arrow.left")
                         .font(.system(size: 15, weight: .medium))
-                    Text(title)
+                    Text(LocalizedStringKey(title))
                         .font(.system(size: 19, weight: .medium))
                         .tracking(-0.5)
                 }
