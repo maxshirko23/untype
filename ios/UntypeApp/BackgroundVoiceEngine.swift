@@ -62,6 +62,7 @@ final class BackgroundVoiceEngine: ObservableObject {
     private static let silenceLimit: TimeInterval = 180                // a forgotten recording stops by itself
 
     private var heartbeatTimer: Timer?
+    private var routeRecoveryTask: Task<Void, Never>?
     private var observersRegistered = false
 
     private init() {
@@ -115,6 +116,8 @@ final class BackgroundVoiceEngine: ObservableObject {
     }
 
     func stopSession() {
+        routeRecoveryTask?.cancel()
+        routeRecoveryTask = nil
         stopAudioEngine()
         heartbeatTimer?.invalidate()
         heartbeatTimer = nil
@@ -527,9 +530,30 @@ final class BackgroundVoiceEngine: ObservableObject {
     }
 
     /// Back to the iPhone's own microphone after Bluetooth / CarPlay / headphones; speech recorded so far is kept.
+    /// Uses debounced retries because car Bluetooth handshakes take 0.4–1.8s and briefly reject immediate engine restarts.
     private func rebuildEngineAfterRouteChange() {
         guard isSessionActive else { return }
-        do { try restartEngine() } catch { endSession(with: error) }
+        routeRecoveryTask?.cancel()
+        routeRecoveryTask = Task { @MainActor [weak self] in
+            let delaysNs: [UInt64] = [450_000_000, 900_000_000, 1_800_000_000]
+            for (idx, delay) in delaysNs.enumerated() {
+                try? await Task.sleep(nanoseconds: delay)
+                guard !Task.isCancelled, let self = self, self.isSessionActive else { return }
+                if idx == 0 {
+                    self.statusMessage = NSLocalizedString("Reconnecting audio…", comment: "")
+                }
+                do {
+                    try self.restartEngine()
+                    self.statusMessage = ""
+                    return
+                } catch {
+                    if idx == delaysNs.count - 1 {
+                        self.stopSession()
+                        self.statusMessage = NSLocalizedString("Audio device changed. Tap Start session to continue.", comment: "")
+                    }
+                }
+            }
+        }
     }
 
     /// iOS stops the engine by itself when the audio hardware changes: bring it back, or the app gets suspended.
@@ -555,7 +579,7 @@ final class BackgroundVoiceEngine: ObservableObject {
 
     private func endSession(with error: Error) {
         stopSession()
-        statusMessage = String(format: NSLocalizedString("Audio error: %@", comment: ""), error.localizedDescription)
+        statusMessage = NSLocalizedString("Audio interrupted. Tap Start session to continue.", comment: "")
     }
 
     // MARK: - History

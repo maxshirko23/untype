@@ -27,3 +27,7 @@
 "Audio error: %@" = "Ошибка аудио: %@";
 "%dh %dm" = "%dч %dм";
 "%dm" = "%dм";
+
+"Reconnecting audio…" = "Переподключение аудио…";
+"Audio device changed. Tap Start session to continue." = "Аудиоустройство изменилось. Нажми «Запустить сессию».";
+"Audio interrupted. Tap Start session to continue." = "Аудио прервано. Нажми «Запустить сессию».";

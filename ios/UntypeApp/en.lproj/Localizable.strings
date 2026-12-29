@@ -27,3 +27,7 @@
 "Audio error: %@" = "Audio error: %@";
 "%dh %dm" = "%dh %dm";
 "%dm" = "%dm";
+
+"Reconnecting audio…" = "Reconnecting audio…";
+"Audio device changed. Tap Start session to continue." = "Audio device changed. Tap Start session to continue.";
+"Audio interrupted. Tap Start session to continue." = "Audio interrupted. Tap Start session to continue.";

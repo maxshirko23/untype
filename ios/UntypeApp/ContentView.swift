@@ -144,8 +144,9 @@ struct ContentView: View {
 
                 if !engine.statusMessage.isEmpty {
                     Text(engine.statusMessage)
-                        .font(.system(size: 12))
-                        .foregroundColor(accentRed)
+                        .font(.system(size: 13))
+                        .foregroundColor(muted)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
 
