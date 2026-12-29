@@ -100,17 +100,30 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func updateHeight() {
-        // Hidden keys still take part in Auto Layout: untie them, or the compact bar can't get down to 66 pt.
-        keysBottom?.isActive = !isCompactMode
-        heightConstraint?.constant = isCompactMode ? 66 : 264
-        keysStack.isHidden = isCompactMode
+        // Update constraints in conflict-free order so iOS resizes inputView reliably on the very first tap.
+        if isCompactMode {
+            keysBottom?.isActive = false
+            keysStack.isHidden = true
+            heightConstraint?.constant = 66
+        } else {
+            heightConstraint?.constant = 264
+            keysBottom?.isActive = true
+            keysStack.isHidden = false
+        }
         langButton.isHidden = isCompactMode
         compactGlobeButton.isHidden = !isCompactMode
 
         let toggleIcon = isCompactMode ? "keyboard" : "chevron.down"
         let cfg = UIImage.SymbolConfiguration(pointSize: 15, weight: .medium)
         modeToggleButton.setImage(UIImage(systemName: toggleIcon, withConfiguration: cfg), for: .normal)
-        view.layoutIfNeeded()
+
+        view.setNeedsUpdateConstraints()
+        inputView?.setNeedsUpdateConstraints()
+        inputView?.setNeedsLayout()
+        UIView.performWithoutAnimation {
+            self.view.superview?.layoutIfNeeded()
+            self.view.layoutIfNeeded()
+        }
     }
 
     // MARK: - UI Setup
@@ -211,10 +224,10 @@ final class KeyboardViewController: UIInputViewController {
             compactGlobeButton.widthAnchor.constraint(equalToConstant: 44),
             compactGlobeButton.heightAnchor.constraint(equalToConstant: 44),
 
-            modeToggleButton.trailingAnchor.constraint(equalTo: topBar.trailingAnchor, constant: -2),
+            modeToggleButton.trailingAnchor.constraint(equalTo: topBar.trailingAnchor, constant: -4),
             modeToggleButton.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
-            modeToggleButton.widthAnchor.constraint(equalToConstant: 44),
-            modeToggleButton.heightAnchor.constraint(equalToConstant: 38),
+            modeToggleButton.widthAnchor.constraint(equalToConstant: 48),
+            modeToggleButton.heightAnchor.constraint(equalToConstant: 44),
 
             dictateButton.leadingAnchor.constraint(equalTo: langButton.trailingAnchor, constant: 10),
             dictateButton.trailingAnchor.constraint(equalTo: modeToggleButton.leadingAnchor, constant: -10),
