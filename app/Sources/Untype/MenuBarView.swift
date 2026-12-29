@@ -624,7 +624,7 @@ struct MenuBarView: View {
             }
             .frame(height: 65.6)
 
-            Button(action: onToggleRecording) {
+            Button(action: onBeginShortcutCapture) {
                 keycapRow(for: state.shortcut)
                     .scaleEffect(state.hoveredID == "ready-keys" ? 1.015 : 1.0)
                     .animation(.spring(response: 0.22, dampingFraction: 0.72), value: state.hoveredID == "ready-keys")
@@ -1038,11 +1038,9 @@ struct MenuBarView: View {
             .frame(height: 65.6)
 
             HStack(spacing: 4) {
-                RoundedRectangle(cornerRadius: 0.8)
-                    .fill(p.red)
-                    .frame(width: 2.4, height: 24.8)
                 TextField("Add word…", text: $state.newWordDraft)
                     .textFieldStyle(.plain)
+                    .tint(p.red)
                     .font(Palette.inter(24, weight: .regular))
                     .tracking(-1.0)
                     .foregroundColor(p.ink)
@@ -1052,6 +1050,7 @@ struct MenuBarView: View {
                         .font(.system(size: 16, weight: .regular))
                         .foregroundColor(p.ink)
                         .frame(width: 26, height: 26)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }

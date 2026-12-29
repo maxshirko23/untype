@@ -99,11 +99,7 @@ struct CatalogLanguage: Identifiable, Equatable {
 
 @MainActor
 final class AppState: ObservableObject {
-    static let defaultDictionary: [String] = [
-        "Figma", "Astra", "Midjourney", "Untype", "Framer", "ThreeJS",
-        "Tilda", "Antigravity", "DS-23", "Max Shirko", "Telegram",
-        "Claude", "Gemini", "Swift", "Notion", "Safari", "TinyASR"
-    ]
+    static let defaultDictionary: [String] = []
 
     static let installedLanguages: [(code: String, label: String)] = [
         ("auto", "Auto"),

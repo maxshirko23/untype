@@ -1,0 +1,102 @@
+name: Untype
+options:
+  bundleIdPrefix: me.maxshirko
+  deploymentTarget:
+    iOS: "16.0"
+  xcodeVersion: "15.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "6"
+    SWIFT_VERSION: "5.9"
+    TARGETED_DEVICE_FAMILY: "1"
+    IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+    ENABLE_BITCODE: "NO"
+
+targets:
+  Untype:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: UntypeApp
+      - path: Shared
+      - path: Models
+        type: folder
+        buildPhase: resources
+    entitlements:
+      path: UntypeApp/Untype.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.me.maxshirko.untype
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: me.maxshirko.untype
+        PRODUCT_NAME: Untype
+        SWIFT_OBJC_BRIDGING_HEADER: Shared/TinyASRHeader.h
+        LIBRARY_SEARCH_PATHS:
+          - "$(inherited)"
+          - "$(PROJECT_DIR)/Vendor"
+        OTHER_LDFLAGS:
+          - "$(inherited)"
+          - "-ltinyasr"
+          - "-lc++"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_KEY_CFBundleDisplayName: "Un—Type"
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+    info:
+      path: UntypeApp/Info.plist
+      properties:
+        CFBundleDisplayName: "Un—Type"
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        NSMicrophoneUsageDescription: "Un—Type использует микрофон для полностью офлайн-диктовки прямо на iPhone."
+        UIBackgroundModes:
+          - audio
+        UILaunchScreen: {}
+        UIRequiredDeviceCapabilities:
+          - arm64
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        CFBundleURLTypes:
+          - CFBundleURLName: me.maxshirko.untype
+            CFBundleURLSchemes:
+              - untype
+    dependencies:
+      - target: UntypeKeyboard
+        embed: true
+
+  UntypeKeyboard:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: UntypeKeyboard
+      - path: Shared/SharedBridge.swift
+    entitlements:
+      path: UntypeKeyboard/UntypeKeyboard.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.me.maxshirko.untype
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: me.maxshirko.untype.keyboard
+        PRODUCT_NAME: UntypeKeyboard
+        SKIP_INSTALL: YES
+    info:
+      path: UntypeKeyboard/Info.plist
+      properties:
+        CFBundleDisplayName: "Un—Type"
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.keyboard-service
+          NSExtensionPrincipalClass: "$(PRODUCT_MODULE_NAME).KeyboardViewController"
+          NSExtensionAttributes:
+            IsASCIICapable: false
+            PrefersRightToLeft: false
+            PrimaryLanguage: mul
+            RequestsOpenAccess: true
